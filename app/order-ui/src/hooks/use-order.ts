@@ -68,7 +68,10 @@ export const useOrdersPublic = () => {
 }
 
 // Hook
-export const useOrderBySlug = (slug: string | null | undefined) => {
+export const useOrderBySlug = (
+  slug: string | null | undefined,
+  options?: { ignoreGlobalError?: boolean },
+) => {
   const isValidSlug = !!slug?.trim()
 
   return useQuery({
@@ -76,6 +79,9 @@ export const useOrderBySlug = (slug: string | null | undefined) => {
     queryFn: () => getOrderBySlug(slug!), // dùng ! vì đã kiểm tra ở trên
     enabled: isValidSlug, // ✅ Chặn không fetch nếu slug không hợp lệ
     placeholderData: keepPreviousData,
+    // Màn hình phụ quay ra quầy: một toast lỗi kỹ thuật ở đó là khách đọc, không phải
+    // nhân viên. Nó tự truyền cờ này; màn thu ngân thì vẫn muốn thấy lỗi.
+    meta: { ignoreGlobalError: options?.ignoreGlobalError ?? false },
   })
 }
 

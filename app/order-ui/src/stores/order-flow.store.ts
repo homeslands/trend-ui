@@ -13,9 +13,8 @@ import {
   OrderTypeEnum,
   IOrderDetail,
   IOrderPayment,
-  IPayment,
 } from '@/types'
-import { PaymentMethod, paymentStatus } from '@/constants'
+import { PaymentMethod } from '@/constants'
 import { showErrorToastMessage } from '@/utils'
 import { useUserStore } from './user.store'
 
@@ -232,6 +231,30 @@ const convertCartItemToOrderItems = (cartItem: ICartItem): IOrderItem[] => {
     isGift: false,
     id: item.id || generateOrderItemId(),
   }))
+}
+
+/**
+ * Bản ghi persist v1 được ghi bởi `initializePayment` cũ — nó kế thừa `qrCode`/`orderData`
+ * qua mọi lần đổi đơn nên trên máy thu ngân có thể tồn tại state `orderSlug = đơn X` nhưng
+ * `orderData`/`qrCode` lại là của đơn Y. Code mới đọc lại đúng bản ghi đó sẽ tưởng là cùng
+ * một đơn (slug khớp), giữ nguyên QR của đơn Y rồi ghép vào đơn X — đúng lỗi TRE-476 mà
+ * bản vá này chặn. Vì không thể phân biệt bản ghi sạch với bản ghi hỏng, cách an toàn duy
+ * nhất là bỏ hẳn phiên thanh toán cũ; thu ngân chỉ phải mở lại màn thanh toán một lần và
+ * QR sẽ được lấy lại từ `order.payment.qrCode`.
+ */
+export function migrateOrderFlowPersistedState(
+  persistedState: unknown,
+  version: number,
+): IOrderFlowStore {
+  const state = persistedState as IOrderFlowStore
+
+  if (version >= 2) return state
+
+  return {
+    ...state,
+    paymentData: null,
+    currentStep: OrderFlowStep.ORDERING,
+  }
 }
 
 export const useOrderFlowStore = create<IOrderFlowStore>()(
@@ -766,21 +789,25 @@ export const useOrderFlowStore = create<IOrderFlowStore>()(
       initializePayment: (orderSlug: string, paymentMethod?: PaymentMethod) => {
         const { paymentData: existingPaymentData } = get()
 
-        // Preserve transactionId and qrToken (user identity tokens, independent of amount)
-        // when re-initializing to avoid losing them when loyalty points are applied/cancelled.
-        const preservedTransactionId = existingPaymentData?.transactionId
-        const preservedQrToken = existingPaymentData?.qrToken
+        // Chỉ kế thừa state cũ khi vẫn đang thanh toán ĐÚNG đơn đó. Khi thu ngân bỏ dở
+        // đơn A rồi mở đơn B, mọi thứ gắn với đơn A (QR, orderData, số tiền, token định
+        // danh) phải bị bỏ — nếu không màn hình phụ vẫn hiển thị đơn A và khách quét
+        // nhầm QR của đơn trước (TRE-476).
+        const previous =
+          existingPaymentData?.orderSlug === orderSlug ? existingPaymentData : undefined
 
         const newPaymentData: IPaymentData = {
           orderSlug,
           paymentMethod: paymentMethod || PaymentMethod.BANK_TRANSFER,
-          qrCode: existingPaymentData?.qrCode || '',
-          paymentSlug: existingPaymentData?.paymentSlug || '',
-          isQrValid: existingPaymentData?.isQrValid || false,
-          transactionId: preservedTransactionId,
-          qrToken: preservedQrToken,
-          orderData: existingPaymentData?.orderData,
-          paymentAmount: existingPaymentData?.paymentAmount,
+          qrCode: previous?.qrCode || '',
+          paymentSlug: previous?.paymentSlug || '',
+          isQrValid: previous?.isQrValid || false,
+          // transactionId/qrToken là token định danh khách, không phụ thuộc số tiền, nên
+          // vẫn phải giữ khi khởi tạo lại cùng đơn (lúc áp/huỷ điểm tích luỹ).
+          transactionId: previous?.transactionId,
+          qrToken: previous?.qrToken,
+          orderData: previous?.orderData,
+          paymentAmount: previous?.paymentAmount,
         }
 
         set({
@@ -845,15 +872,18 @@ export const useOrderFlowStore = create<IOrderFlowStore>()(
         const { paymentData } = get()
         if (!paymentData) return
 
-        // ✅ Preserve payment object từ store nếu API trả về payment = null nhưng store đã có payment với QR code
+        // Chỉ nhận dữ liệu của ĐÚNG đơn đang thanh toán. `useOrderBySlug` bật
+        // `placeholderData: keepPreviousData` nên caller hoàn toàn có thể đẩy vào order
+        // của đơn trước trong lúc request đơn mới chưa xong (TRE-476).
+        if (order.slug !== paymentData.orderSlug) return
+
         const existingPayment = paymentData.orderData?.payment
-        const hasQrCodeInStore = paymentData.qrCode && paymentData.qrCode.trim() !== ''
-        
+        const hasQrCodeInStore = !!paymentData.qrCode && paymentData.qrCode.trim() !== ''
+
         let mergedOrder = order
-        
-        // Nếu API có payment object, ưu tiên dùng từ API (nhưng merge QR code nếu cần)
+
+        // API có payment: ưu tiên dùng từ API, chỉ ghép thêm QR của store khi API chưa trả.
         if (order.payment) {
-          // Nếu API payment không có QR code nhưng store có, merge QR code vào
           if (hasQrCodeInStore && !order.payment.qrCode) {
             mergedOrder = {
               ...order,
@@ -862,43 +892,24 @@ export const useOrderFlowStore = create<IOrderFlowStore>()(
                 qrCode: paymentData.qrCode,
               },
             }
-          } else {
-            // API có payment đầy đủ, dùng trực tiếp
-            mergedOrder = order
           }
         }
-        // ✅ Nếu API payment = null nhưng store đã có payment với QR code, preserve payment từ store
-        else if (!order.payment && existingPayment && hasQrCodeInStore) {
+        // API chưa trả payment nhưng store đang giữ một payment THẬT của cùng đơn này.
+        else if (existingPayment && hasQrCodeInStore) {
           mergedOrder = {
             ...order,
             payment: existingPayment,
           }
         }
-        // ✅ Nếu cả API và store đều không có payment, nhưng store có QR code, tạo payment object tối thiểu
-        else if (!order.payment && hasQrCodeInStore) {
-          const minimalPayment: IPayment = {
-            slug: paymentData.paymentSlug || generateOrderId(),
-            paymentMethod: paymentData.paymentMethod,
-            qrCode: paymentData.qrCode,
-            amount: paymentData.paymentAmount || order.subtotal || 0,
-            message: '',
-            userId: '',
-            transactionId: paymentData.transactionId || '',
-            statusCode: paymentStatus.PENDING,
-            statusMessage: paymentStatus.PENDING,
-            createdAt: moment().toISOString(),
-          }
-          mergedOrder = {
-            ...order,
-            payment: minimalPayment,
-          }
-        }
+        // Cố ý KHÔNG có nhánh tự dựng payment từ `paymentData.qrCode`: nhánh cũ gán
+        // `amount = order.subtotal` nên QR sót lại luôn vượt qua kiểm tra
+        // `payment.amount === subtotal` ở màn hình phụ và được hiển thị cho đơn mới.
 
         set({
           paymentData: {
             ...paymentData,
-            // Preserve the user's selected payment method; do not overwrite from API
-            // The API method can lag behind the latest UI selection and cause visual reverts
+            // Giữ phương thức người dùng đang chọn; API có thể trả về giá trị cũ hơn
+            // và làm UI nhảy ngược.
             paymentMethod: paymentData.paymentMethod,
             orderData: mergedOrder,
             paymentAmount: mergedOrder.payment?.amount || 0,
@@ -1771,7 +1782,8 @@ export const useOrderFlowStore = create<IOrderFlowStore>()(
     }),
     {
       name: 'order-flow-store',
-      version: 1,
+      version: 2,
+      migrate: migrateOrderFlowPersistedState,
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
         currentStep: state.currentStep,

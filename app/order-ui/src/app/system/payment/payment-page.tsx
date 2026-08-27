@@ -4,7 +4,7 @@ import moment from 'moment'
 import Lottie from "lottie-react";
 import { Helmet } from 'react-helmet'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { CircleX, SquareMenu } from 'lucide-react'
+import { CircleX, Eye, SquareMenu } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui'
@@ -15,12 +15,14 @@ import { ButtonLoading } from '@/components/app/loading'
 import { OrderStatus, OrderTypeEnum } from '@/types'
 import PaymentPageSkeleton from "@/app/client/payment/skeleton/page"
 import { OrderCountdown } from '@/components/app/countdown'
-import { useCartItemStore, useUpdateOrderStore, useOrderFlowStore, OrderFlowStep } from '@/stores'
+import { useCartItemStore, useUpdateOrderStore, useOrderFlowStore, useCustomerDisplaySignalStore, REVEAL_DURATION_MS, OrderFlowStep } from '@/stores'
 import DownloadQrCode from '@/components/app/button/download-qr-code'
 import LoadingAnimation from "@/assets/images/loading-animation.json"
 import { StaffRemoveVoucherWhenPayingDialog } from '@/components/app/dialog';
 import { StaffVoucherListSheetInPayment } from '@/components/app/sheet';
 import { StaffLoyaltyPointSelector, StaffPaymentMethodSelect } from '@/components/app/select';
+import { pickOrderForSlug } from '@/app/system/customer-display/utils'
+import { useClearPaymentDataOnLeave } from './use-clear-payment-data-on-leave'
 
 export default function PaymentPage() {
   const [searchParams] = useSearchParams()
@@ -31,7 +33,6 @@ export default function PaymentPage() {
   const navigate = useNavigate()
   const { mutate: getOrderProvisionalBill, isPending: isPendingGetOrderProvisionalBill } = useGetOrderProvisionalBill()
   const { data: order, isPending, refetch: refetchOrder } = useOrderBySlug(slug)
-  const ownerSlug = order?.result?.owner?.firstName !== 'Default' ? order?.result?.owner?.slug : null
   const { mutate: initiatePayment, isPending: isPendingInitiatePayment } =
     useInitiatePayment()
   const { mutate: validateVoucherPaymentMethod } = useValidateVoucherPaymentMethod()
@@ -40,6 +41,7 @@ export default function PaymentPage() {
   const {mutate: autoPrintQRPayment, isPending: isPendingAutoPrintQRPayment} = useAutoPrintQRPayment()
   const {mutate: autoPrintTemporaryPayment, isPending: isPendingAutoPrintTemporaryPayment} = useAutoPrintTemporaryPayment() 
   const { clearCart: clearCartItemStore } = useCartItemStore()
+  const { reveal: revealOnCustomerDisplay, signalPaid } = useCustomerDisplaySignalStore()
   const { clearStore: clearUpdateOrderStore } = useUpdateOrderStore()
 
   const [isPolling, setIsPolling] = useState<boolean>(false)
@@ -61,10 +63,18 @@ export default function PaymentPage() {
     clearPaymentData
   } = useOrderFlowStore()
 
+  useClearPaymentDataOnLeave()
+
   const qrCodeSetRef = useRef<boolean>(false) // Track if QR code has been set to avoid repeated calls
   const initializedSlugRef = useRef<string>('') // Track initialized slug to avoid repeated initialization
-  const timeDefaultExpired = "Sat Jan 01 2000 07:00:00 GMT+0700 (Indochina Time)" // Khi order không tồn tại 
-  const orderData = order?.result
+  const timeDefaultExpired = "Sat Jan 01 2000 07:00:00 GMT+0700 (Indochina Time)" // Khi order không tồn tại
+  // `useOrderBySlug` bật `placeholderData: keepPreviousData`, nên ngay sau khi thu ngân đổi
+  // đơn, `order.result` vẫn là đơn TRƯỚC. Trang này ghi thẳng dữ liệu đó vào store dùng chung
+  // với màn hình phụ, nên phải lọc theo slug trên URL trước khi dùng (TRE-476).
+  const orderData = pickOrderForSlug(order?.result, slug || '')
+  // Cùng lý do: chủ đơn cấp cho bộ chọn điểm tích luỹ phải là chủ của ĐÚNG đơn đang mở,
+  // không được là khách của đơn trước còn đọng lại trong cache của query.
+  const ownerSlug = orderData?.owner?.firstName !== 'Default' ? orderData?.owner?.slug : null
 
   const orderItems = order?.result?.orderItems || []
   const voucher = order?.result?.voucher || null
@@ -359,6 +369,10 @@ export default function PaymentPage() {
       
       // Delay một chút để đảm bảo customer-display có thể detect PAID từ store
       // Sau đó mới clear và navigate
+      // Báo sang màn khách TRƯỚC khi dọn phiên: màn phụ không tự đoán được thời điểm này
+      // (nó poll 2 giây/lần, còn ta dọn sau 200ms), nên lời cảm ơn phải do bên này bật.
+      signalPaid()
+
       setTimeout(() => {
         clearCartItemStore()
         clearUpdateOrderStore()
@@ -376,7 +390,7 @@ export default function PaymentPage() {
       }
       return false // Continue polling
     }
-  }, [refetchOrder, updateQrCode, clearCartItemStore, clearUpdateOrderStore, clearPaymentData, navigate, slug, paymentData?.orderSlug, setOrderFromAPI])
+  }, [refetchOrder, updateQrCode, clearCartItemStore, clearUpdateOrderStore, clearPaymentData, navigate, slug, paymentData?.orderSlug, setOrderFromAPI, signalPaid])
 
   //polling order status every 3 seconds
   useEffect(() => {
@@ -474,6 +488,7 @@ export default function PaymentPage() {
         {
           onSuccess: () => {
             // Điều hướng ngay khi thanh toán CASH thành công (giống client page)
+            signalPaid()
             clearPaymentData()
             navigate(`${ROUTE.ORDER_SUCCESS}/${slug}`)
           },
@@ -506,6 +521,7 @@ export default function PaymentPage() {
         {
           onSuccess: () => {
             // Điều hướng ngay khi thanh toán POINT thành công (giống CASH - thanh toán ngay lập tức)
+            signalPaid()
             clearPaymentData()
             navigate(`${ROUTE.ORDER_SUCCESS}/${slug}`)
           },
@@ -603,6 +619,27 @@ export default function PaymentPage() {
       <div className="flex flex-col gap-3 mt-2 w-full">
         {order && (
           <div className="space-y-2 w-full">
+            {/* Màn hình phụ che SĐT và ẩn địa chỉ ở bước thanh toán vì nó quay ra quầy.
+                Nút này hé lại đúng một nhịp ngắn để khách soát — lỗi hay gặp nhất là nghe
+                khách đọc rồi gõ sai số nhà hoặc số điện thoại, mà bản che thì không soát được. */}
+            <div className="flex justify-end">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  revealOnCustomerDisplay()
+                  showToast(
+                    tToast('toast.revealedOnCustomerDisplay', {
+                      seconds: REVEAL_DURATION_MS / 1000,
+                    }),
+                  )
+                }}
+              >
+                <Eye className="mr-1.5 w-4 h-4" />
+                {t('order.revealOnCustomerDisplay')}
+              </Button>
+            </div>
+
             {/* Customer Information */}
             <div className="grid grid-cols-1 justify-between items-center py-2 rounded-sm bg-background sm:grid-cols-2">
               <div className="flex flex-col col-span-1 gap-1 sm:border-r">
