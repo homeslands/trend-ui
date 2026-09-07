@@ -304,6 +304,9 @@ export default function UpdateOrderContent({
                             {!hasCustomPriceItems && <StaffVoucherListSheetInUpdateOrderWithLocalStorage />}
                         </div>
 
+                        {/* Màn hình phụ che SĐT và địa chỉ ở mọi bước vì nó quay ra quầy; nút này hé
+                            lại đúng một nhịp ngắn để khách soát trước khi thu ngân xác nhận cập nhật. */}
+
                         <div>
                             {voucher && (
                                 <div className="flex justify-start w-full">

@@ -4,7 +4,7 @@ import moment from 'moment'
 import Lottie from "lottie-react";
 import { Helmet } from 'react-helmet'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { CircleX, Eye, SquareMenu } from 'lucide-react'
+import { CircleX, SquareMenu } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui'
@@ -15,14 +15,16 @@ import { ButtonLoading } from '@/components/app/loading'
 import { OrderStatus, OrderTypeEnum } from '@/types'
 import PaymentPageSkeleton from "@/app/client/payment/skeleton/page"
 import { OrderCountdown } from '@/components/app/countdown'
-import { useCartItemStore, useUpdateOrderStore, useOrderFlowStore, useCustomerDisplaySignalStore, REVEAL_DURATION_MS, OrderFlowStep } from '@/stores'
+import { useCartItemStore, useUpdateOrderStore, useOrderFlowStore, useCustomerDisplaySignalStore, OrderFlowStep } from '@/stores'
 import DownloadQrCode from '@/components/app/button/download-qr-code'
+import { RevealOnCustomerDisplayButton } from '@/components/app/button'
 import LoadingAnimation from "@/assets/images/loading-animation.json"
 import { StaffRemoveVoucherWhenPayingDialog } from '@/components/app/dialog';
 import { StaffVoucherListSheetInPayment } from '@/components/app/sheet';
 import { StaffLoyaltyPointSelector, StaffPaymentMethodSelect } from '@/components/app/select';
 import { pickOrderForSlug } from '@/app/system/customer-display/utils'
 import { useClearPaymentDataOnLeave } from './use-clear-payment-data-on-leave'
+import { buildOrderSyncSignature } from './order-sync-signature'
 
 export default function PaymentPage() {
   const [searchParams] = useSearchParams()
@@ -41,7 +43,7 @@ export default function PaymentPage() {
   const {mutate: autoPrintQRPayment, isPending: isPendingAutoPrintQRPayment} = useAutoPrintQRPayment()
   const {mutate: autoPrintTemporaryPayment, isPending: isPendingAutoPrintTemporaryPayment} = useAutoPrintTemporaryPayment() 
   const { clearCart: clearCartItemStore } = useCartItemStore()
-  const { reveal: revealOnCustomerDisplay, signalPaid } = useCustomerDisplaySignalStore()
+  const { signalPaid } = useCustomerDisplaySignalStore()
   const { clearStore: clearUpdateOrderStore } = useUpdateOrderStore()
 
   const [isPolling, setIsPolling] = useState<boolean>(false)
@@ -173,50 +175,22 @@ export default function PaymentPage() {
   const qrCode = paymentData?.qrCode || orderData?.payment?.qrCode || ''
   const paymentSlug = orderData?.payment?.slug || ''
 
-  // Stable sync function
-  const paymentStoreVoucherSlug = paymentData?.orderData?.voucher?.slug || null
-  const orderVoucherSlug = orderData?.voucher?.slug || null
-  const paymentStoreUpdatedAt =
-    (paymentData?.orderData as { updatedAt?: string })?.updatedAt || null
-  const orderUpdatedAt = (orderData as { updatedAt?: string })?.updatedAt || null
+  const syncedSignatureRef = useRef<string>('')
+  const orderSignature = buildOrderSyncSignature(orderData)
 
-  const handleSyncOrderData = useCallback(() => {
-    if (orderData && slug && paymentData?.orderSlug === slug) {
-      // Check if payment has changed (new payment from API)
-      const apiHasPayment = !!orderData.payment
-      const storeHasPayment = !!paymentData.orderData?.payment
-      const paymentChanged = apiHasPayment !== storeHasPayment || 
-        (apiHasPayment && storeHasPayment && 
-         orderData.payment?.slug !== paymentData.orderData?.payment?.slug)
-
-      const shouldSync =
-        !paymentData.orderData ||
-        paymentData.orderData.slug !== orderData.slug ||
-        paymentStoreVoucherSlug !== orderVoucherSlug ||
-        paymentChanged ||
-        (paymentStoreUpdatedAt && orderUpdatedAt
-          ? paymentStoreUpdatedAt !== orderUpdatedAt
-          : false)
-
-      if (shouldSync) {
-        setOrderFromAPI(orderData)
-      }
-    }
-  }, [
-    orderData,
-    slug,
-    paymentData?.orderSlug,
-    paymentData?.orderData,
-    paymentStoreVoucherSlug,
-    orderVoucherSlug,
-    paymentStoreUpdatedAt,
-    orderUpdatedAt,
-    setOrderFromAPI,
-  ])
+  // Đổi đơn thì chữ ký của đơn cũ không còn nghĩa gì.
+  useEffect(() => {
+    syncedSignatureRef.current = ''
+  }, [slug])
 
   useEffect(() => {
-    handleSyncOrderData()
-  }, [handleSyncOrderData])
+    if (!orderData || !slug) return
+    if (paymentData?.orderSlug !== slug) return
+    if (orderSignature === syncedSignatureRef.current) return
+
+    syncedSignatureRef.current = orderSignature
+    setOrderFromAPI(orderData)
+  }, [orderData, slug, paymentData?.orderSlug, orderSignature, setOrderFromAPI])
 
   // Check voucher payment method compatibility on render
   useEffect(() => {
@@ -623,21 +597,7 @@ export default function PaymentPage() {
                 Nút này hé lại đúng một nhịp ngắn để khách soát — lỗi hay gặp nhất là nghe
                 khách đọc rồi gõ sai số nhà hoặc số điện thoại, mà bản che thì không soát được. */}
             <div className="flex justify-end">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  revealOnCustomerDisplay()
-                  showToast(
-                    tToast('toast.revealedOnCustomerDisplay', {
-                      seconds: REVEAL_DURATION_MS / 1000,
-                    }),
-                  )
-                }}
-              >
-                <Eye className="mr-1.5 w-4 h-4" />
-                {t('order.revealOnCustomerDisplay')}
-              </Button>
+              <RevealOnCustomerDisplayButton />
             </div>
 
             {/* Customer Information */}

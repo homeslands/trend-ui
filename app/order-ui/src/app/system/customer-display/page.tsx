@@ -3,252 +3,72 @@ import { useTranslation } from "react-i18next"
 import { User, Phone, MapPin, FileText, QrCode, AlertCircle } from "lucide-react"
 
 import { Badge } from "@/components/ui"
-import { calculateCartItemDisplay, calculateCartTotals, calculateOrderItemDisplay, calculatePlacedOrderTotals, formatCurrency, transformOrderItemToOrderDetail } from "@/utils"
+import { formatCurrency } from "@/utils"
 import { OrderSuccess, Logo } from "@/assets/images"
 import { useCustomerDisplaySignalStore, useOrderFlowStore, OrderFlowStep } from "@/stores"
-import { PaymentMethod, paymentStatus, VOUCHER_TYPE } from "@/constants"
-import { useOrderBySlug } from "@/hooks"
-import { OrderStatus, OrderTypeEnum, IOrderItem, IOrderDetail } from "@/types"
-import { IDisplayCartItem, IDisplayOrderItem } from "@/types/dish.type"
+import { PaymentMethod, paymentStatus } from "@/constants"
+import { OrderStatus, OrderTypeEnum } from "@/types"
 import { CustomerDisplayCountdown } from "@/components/app/countdown"
 import { PAYMENT_WINDOW_SECONDS } from "@/components/app/countdown/customer-display-countdown"
-import { maskPhoneNumber, pickOrderForSlug, shortenAddress, sumDiscounts } from "./utils"
+import { pickOrderForSlug } from "./utils"
 import { useCustomerDisplaySync } from "./use-customer-display-sync"
+import { useDisplayView } from "./use-display-view"
 
 export default function CustomerDisplayPage() {
     const { t } = useTranslation("menu")
+    // Vòng đời của màn phụ (dọn phiên hết hạn, polling, đồng bộ QR) vẫn đọc thẳng store:
+    // đó là những thứ KHÔNG thuộc về "cái khách nhìn thấy" nên view-model không mô tả.
     const {
-        orderingData,
         paymentData,
         updatingData,
         currentStep,
-        isHydrated: orderFlowIsHydrated,
         clearUpdatingData,
         clearPaymentData,
         setOrderFromAPI,
         updateQrCode
     } = useOrderFlowStore()
 
-    const cartIsHydrated = orderFlowIsHydrated
-    // Get updating data from Order Flow Store
     const updateDraft = updatingData?.updateDraft
-    const updateOrderIsHydrated = orderFlowIsHydrated && currentStep === OrderFlowStep.UPDATING
 
-    // Get payment data from Order Flow Store
-    // Lấy orderSlug và paymentMethod từ paymentData hoặc updatingData (nếu đang ở updating step)
-    const orderSlug = paymentData?.orderSlug || updateDraft?.slug || ''
+    // Toàn bộ dữ liệu HIỂN THỊ nay do một view-model duy nhất dựng, dùng chung cho cả ba
+    // bước (đặt món / sửa đơn / thanh toán). Trước đây màn này tự dẫn xuất bằng 9 khối
+    // `switch (dataSource)` song song, nên mỗi bước tính tiền và che thông tin theo một
+    // đường riêng — chính là chỗ sinh ra lệch số với màn thu ngân (xem `display-view.ts`).
+    const { view, orderSlug, isOrderLoading, refetchOrder, apiOrder } = useDisplayView()
+    const { items, customer, money, qr } = view
+
     const paymentMethod = paymentData?.paymentMethod || updateDraft?.paymentMethod || null
-    const paymentQrCode = paymentData?.qrCode || ''
     const [isExpired, setIsExpired] = useState<boolean>(false)
     const [isPolling, setIsPolling] = useState<boolean>(false)
     const expiredTimerRef = useRef<NodeJS.Timeout | null>(null) // Timer dọn phiên đã hết hạn
     const qrCodeSetRef = useRef<boolean>(false) // Track if QR code has been set to avoid repeated calls
     const timeDefaultExpired = "Sat Jan 01 2000 07:00:00 GMT+0700 (Indochina Time)" // Khi order không tồn tại
 
-    // Fetch order từ API để polling (giống payment-page)
-    // Sử dụng orderSlug từ paymentData hoặc updatingData để polling
-    // Luôn fetch khi có orderSlug để đảm bảo polling có data
-    const shouldFetchOrder = (currentStep === OrderFlowStep.PAYMENT || currentStep === OrderFlowStep.UPDATING) && 
-        orderSlug && 
-        orderSlug.trim() !== '' && 
-        (paymentData || updatingData) // Fetch khi có payment data hoặc updating data
-    const { data: order, refetch: refetchOrder, isLoading: isOrderLoading } = useOrderBySlug(shouldFetchOrder ? orderSlug : '', { ignoreGlobalError: true })
-    const orderDataFromAPI = shouldFetchOrder ? pickOrderForSlug(order?.result, orderSlug) : null
-    
-    // Ưu tiên dùng orderData từ paymentData.orderData hoặc updatingData.originalOrder, fallback về API
-    // `orderSlug` ở màn này lấy từ chính `paymentData.orderSlug`, nên lọc qua `pickOrderForSlug`
-    // chính là khẳng định bất biến "orderData phải thuộc đúng đơn đang thanh toán". Bản ghi
-    // localStorage cũ (hoặc bất kỳ đường ghi nào sót lại) vi phạm bất biến đó sẽ bị bỏ thay vì
-    // đem tên/SĐT/địa chỉ và QR của khách trước lên màn hình công cộng (TRE-476).
-    const paymentOrderData = pickOrderForSlug(paymentData?.orderData, orderSlug)
-    const updatingOrderData = updatingData?.originalOrder
-    const orderData = paymentData 
-        ? (paymentOrderData || orderDataFromAPI) 
-        : updatingData 
-        ? (updatingOrderData || orderDataFromAPI)
+    // Đơn dùng cho QUYẾT ĐỊNH POLLING, không phải để hiển thị. Nó cần `payment.amount`,
+    // `subtotal` và `payment.statusMessage` — ba trường view-model cố ý không mang theo vì
+    // khách không nhìn thấy chúng. Giữ nguyên thứ tự ưu tiên cũ (store trước, API sau) để
+    // nhịp polling không đổi; `pickOrderForSlug` vẫn là chốt chặn đơn cũ còn sót trong
+    // localStorage, đừng bỏ (TRE-476).
+    const pollingOrder = paymentData
+        ? (pickOrderForSlug(paymentData.orderData, orderSlug) || apiOrder)
+        : updatingData
+        ? (updatingData.originalOrder || apiOrder)
         : null
 
-    const deliveryFee = orderData?.deliveryFee || 0
-    const accumulatedPointsToUse = orderData?.accumulatedPointsToUse || 0
+    // Ở bước thanh toán mà chưa có món nào để bày thì là đang CHỜ đơn về, không phải đơn rỗng.
+    const isPaymentFlowLoading = view.mode === 'payment' && isOrderLoading && items.length === 0
 
-    // Transform order items cho update phase
-    const transformedOrderItems = updateDraft ? transformOrderItemToOrderDetail(updateDraft.orderItems || []) : []
+    // Thẻ QR chỉ có nghĩa khi thật sự có mã để quét, hoặc khi đang chờ mã chuyển khoản được
+    // tạo. Tiền mặt, điểm, thẻ và bước sửa đơn đều không sinh mã — trước đây điều kiện là
+    // `qrCode || orderSlug`, mà `orderSlug` thì luôn có, nên màn khách vẫn bày ra tiêu đề
+    // "Quét để thanh toán" kèm đồng hồ đếm ngược mà chẳng có mã nào: bảo khách quét một thứ
+    // không tồn tại.
+    const qrCode = qr.code
+    const isAwaitingQrCode = qr.awaiting && !isExpired
+    const shouldShowQrCard = !!qrCode || isAwaitingQrCode
 
-    // Computed values - Ưu tiên theo logic: payment store → update store → cart
-    // Determine data source priority based on current step and available data
-    const determineDataSource = () => {
-        // Priority 1: Payment data (đang ở PAYMENT step và còn payment data)
-        if (currentStep === OrderFlowStep.PAYMENT && 
-            paymentData && // Chỉ khi còn payment data
-            paymentData?.orderSlug && 
-            paymentData.orderSlug.trim() !== '') {
-            // Có orderData trong store hoặc từ API
-            if (paymentOrderData || orderDataFromAPI) {
-                return 'payment'
-            }
-        }
-
-        // Priority 2: Update order data (đang ở UPDATING step)
-        if (currentStep === OrderFlowStep.UPDATING && 
-            updateOrderIsHydrated && 
-            updateDraft && 
-            updateDraft.orderItems && 
-            Array.isArray(updateDraft.orderItems) && 
-            updateDraft.orderItems.length > 0) {
-            return 'updateOrderStore'
-        }
-
-        // Priority 3: Cart data (đang ở ORDERING step)
-        if (currentStep === OrderFlowStep.ORDERING && 
-            cartIsHydrated && 
-            orderingData?.orderItems && 
-            orderingData.orderItems.length > 0) {
-            return 'cart'
-        }
-
-        return 'none'
-    }
-
-    const dataSource = determineDataSource()
-
-    // Check if we're in payment flow but order data is still loading
-    const isPaymentFlowLoading = dataSource === 'payment' && isOrderLoading && !paymentOrderData
-
-    // Only show QR code when using payment as data source
-    const rawQrCode = dataSource === 'payment' 
-        ? (paymentQrCode || paymentData?.qrCode || orderData?.payment?.qrCode || '') 
-        : ''
-
-    // Get orderItems from dataSource - prioritize from store
-    const currentOrderItems = (() => {
-        switch (dataSource) {
-            case 'payment':
-                // Ưu tiên từ paymentData.orderData, fallback về orderData từ API
-                return paymentOrderData?.orderItems || orderDataFromAPI?.orderItems || []
-            case 'cart':
-                return orderingData?.orderItems || []
-            case 'updateOrderStore':
-                return updateDraft?.orderItems || []
-            default:
-                return []
-        }
-    })()
-
-    // Get voucher from dataSource
-    const currentVoucher = (() => {
-        switch (dataSource) {
-            case 'payment':
-                return paymentOrderData?.voucher || orderDataFromAPI?.voucher || null
-            case 'cart':
-                return orderingData?.voucher || null
-            case 'updateOrderStore':
-                return updateDraft?.voucher || null
-            default:
-                return null
-        }
-    })()
-
-    // Get owner from dataSource
-    const currentOwner = (() => {
-        switch (dataSource) {
-            case 'payment':
-                return orderData?.owner || null
-            case 'cart':
-                return orderingData ? {
-                    firstName: orderingData.ownerFullName?.split(' ')[0] || '',
-                    lastName: orderingData.ownerFullName?.split(' ').slice(1).join(' ') || '',
-                    phonenumber: orderingData.ownerPhoneNumber || ''
-                } : null
-            case 'updateOrderStore':
-                return updateDraft ? {
-                    firstName: updateDraft.ownerFullName?.split(' ')[0] || '',
-                    lastName: updateDraft.ownerFullName?.split(' ').slice(1).join(' ') || '',
-                    phonenumber: updateDraft.ownerPhoneNumber || ''
-                } : null
-            default:
-                return null
-        }
-    })()
-
-    // Get type from dataSource
-    const currentType = (() => {
-        switch (dataSource) {
-            case 'payment':
-                return orderData?.type || null
-            case 'cart':
-                return orderingData?.type || null
-            case 'updateOrderStore':
-                return updateDraft?.type || null
-            default:
-                return null
-        }
-    })()
-
-    // Get table from dataSource
-    const currentTable = (() => {
-        switch (dataSource) {
-            case 'payment':
-                return orderData?.table || null
-            case 'cart':
-                return orderingData ? { name: orderingData.tableName } : null
-            case 'updateOrderStore':
-                return updateDraft ? { name: updateDraft.tableName } : null
-            default:
-                return null
-        }
-    })()
-
-    // Get description from dataSource
-    const currentDescription = (() => {
-        switch (dataSource) {
-            case 'payment':
-                return orderData?.description || null
-            case 'cart':
-                return orderingData?.description || null
-            case 'updateOrderStore':
-                return updateDraft?.description || null
-            default:
-                return null
-        }
-    })()
-
-    // Get delivery address from dataSource
-    const currentDeliveryTo = (() => {
-        switch (dataSource) {
-            case 'payment':
-                return orderData?.deliveryTo || null
-            case 'cart':
-                return orderingData?.deliveryAddress ? {
-                    formattedAddress: orderingData.deliveryAddress
-                } : null
-            case 'updateOrderStore':
-                return updateDraft?.deliveryAddress ? {
-                    formattedAddress: updateDraft.deliveryAddress
-                } : null
-            default:
-                return null
-        }
-    })()
-
-    // Get delivery phone from dataSource
-    const currentDeliveryPhone = (() => {
-        switch (dataSource) {
-            case 'payment':
-                return orderData?.deliveryPhone || null
-            case 'cart':
-                return orderingData?.deliveryPhone || null
-            case 'updateOrderStore':
-                return updateDraft?.deliveryPhone || null
-            default:
-                return null
-        }
-    })()
-
-    // Ở bước thanh toán khách đã soát và xác nhận thông tin từ bước đặt món rồi, nên số
-    // điện thoại và địa chỉ đầy đủ không còn tác dụng gì cho họ nữa. Đây lại đúng là bước
-    // màn hình đứng lâu nhất và hàng chờ phía sau đông nhất, mà màn hình phụ thì quay ra
-    // quầy — nên che bớt. Ở ORDERING/UPDATING vẫn hiện đủ vì đó mới là lúc khách soát,
-    // và sai một số nhà là hỏng đơn giao (TRE-476).
+    // Che thông tin cá nhân giờ là MẶC ĐỊNH ở cả ba bước, không còn là đặc lệ của bước
+    // thanh toán — quy tắc và lý do nằm trong `display-view.ts`. Ở đây chỉ còn phần nhịp:
     // Thu ngân có thể hé thông tin trong ít giây để khách soát (xem
     // `customer-display-signal.store.ts`). Đếm ngược bằng một interval TỰ TẮT khi hết giờ,
     // để màn hình đứng cả ca không phải nuôi một interval chạy mãi.
@@ -290,36 +110,12 @@ export default function CustomerDisplayPage() {
         return () => clearInterval(interval)
     }, [revealUntil])
 
+    // Chỉ còn con số đếm ngược cho badge. Quyết định che/hiện đã về một nguồn duy nhất là
+    // `view.masked`. Nhưng `revealNow` + `setInterval` ở trên PHẢI giữ: đó là nhịp ép
+    // component render lại, nhờ nó `masked` mới tự bật lại lúc hết giờ hé — gỡ đi thì màn
+    // phụ hé thông tin cá nhân của khách xong sẽ không bao giờ tự che lại.
     const revealSecondsLeft =
         revealUntil == null ? 0 : Math.max(0, Math.ceil((revealUntil - revealNow) / 1000))
-    const isRevealed = revealSecondsLeft > 0
-
-    const shouldMaskPersonalInfo = currentStep === OrderFlowStep.PAYMENT && !isRevealed
-    const displayOwnerPhone = shouldMaskPersonalInfo
-        ? maskPhoneNumber(currentOwner?.phonenumber)
-        : currentOwner?.phonenumber
-    const displayDeliveryPhone = shouldMaskPersonalInfo
-        ? maskPhoneNumber(currentDeliveryPhone)
-        : currentDeliveryPhone
-    const displayDeliveryAddress = shouldMaskPersonalInfo
-        ? shortenAddress(currentDeliveryTo?.formattedAddress)
-        : currentDeliveryTo?.formattedAddress
-
-    // Get delivery fee from dataSource
-    const currentDeliveryFee = (() => {
-        switch (dataSource) {
-            case 'payment':
-                return orderData?.deliveryFee || 0
-            case 'cart':
-                // orderingData không có deliveryFee, chỉ có trong orderData từ API
-                return 0
-            case 'updateOrderStore':
-                // updateDraft không có deliveryFee, chỉ có trong orderData từ API
-                return 0
-            default:
-                return 0
-        }
-    })()
 
     // Đổi đơn thì QR cũ hết giá trị. Không reset cờ này thì `handlePolling` sẽ bỏ qua
     // QR của đơn mới vĩnh viễn và màn hình phụ tiếp tục hiện QR đơn trước (TRE-476).
@@ -340,15 +136,15 @@ export default function CustomerDisplayPage() {
     // Hết hạn thanh toán thì BE huỷ đơn, nên màn phụ không giữ lại làm gì: hiện thông báo
     // một nhịp ngắn cho khách hiểu chuyện gì xảy ra rồi dọn phiên và về logo.
     //
-    // Điều kiện `createdAt` hợp lệ là phần chịu lực: khi `orderData` chưa kịp về, đồng hồ
-    // chạy với mốc mặc định năm 2000 và báo hết hạn ngay ở tick đầu tiên. Dọn phiên lúc đó
+    // Điều kiện `createdAt` hợp lệ là phần chịu lực: khi đơn chưa kịp về, `qr.createdAt`
+    // còn null nên đồng hồ chạy với mốc mặc định năm 2000 và báo hết hạn ngay ở tick đầu. Dọn phiên lúc đó
     // sẽ giết một phiên thanh toán còn sống — mà `clearPaymentData` thì không hoàn tác được,
-    // khác với `isExpired` vốn tự reset khi orderData về (effect ngay bên dưới).
+    // khác với `isExpired` vốn tự reset khi đơn về (effect ngay bên dưới).
     useEffect(() => {
         if (!isExpired) return
         if (currentStep !== OrderFlowStep.PAYMENT || !paymentData) return
 
-        const createdAt = orderData?.createdAt
+        const createdAt = qr.createdAt
         if (!createdAt || createdAt === timeDefaultExpired) return
         if (expiredTimerRef.current) return
 
@@ -356,7 +152,7 @@ export default function CustomerDisplayPage() {
             clearPaymentData()
             expiredTimerRef.current = null
         }, 5000)
-    }, [isExpired, currentStep, paymentData, orderData?.createdAt, clearPaymentData])
+    }, [isExpired, currentStep, paymentData, qr.createdAt, clearPaymentData])
 
     // Dọn cả hai timer khi rời trang, tránh setState trên component đã unmount.
     useEffect(() => {
@@ -367,7 +163,7 @@ export default function CustomerDisplayPage() {
 
     // Gỡ cờ hết hạn khi nó bị bật NHẦM.
     //
-    // Đồng hồ nhận `createdAt` fallback là mốc mặc định năm 2000 khi `orderData` chưa về,
+    // Đồng hồ nhận `createdAt` fallback là mốc mặc định năm 2000 khi `qr.createdAt` chưa có,
     // nên nó báo hết hạn ngay ở tick đầu tiên. Effect này sinh ra để gỡ cú báo giả đó.
     //
     // Nhưng trước đây nó gỡ cờ cho MỌI đơn có `createdAt` hợp lệ — tức gỡ luôn cả lần hết
@@ -377,14 +173,14 @@ export default function CustomerDisplayPage() {
     useEffect(() => {
         if (!isExpired) return
 
-        const createdAt = orderData?.createdAt
+        const createdAt = qr.createdAt
         if (!createdAt || createdAt === timeDefaultExpired) return
 
         const elapsedSeconds = (Date.now() - new Date(createdAt).getTime()) / 1000
         if (elapsedSeconds < PAYMENT_WINDOW_SECONDS) {
             setIsExpired(false)
         }
-    }, [orderData?.createdAt, isExpired])
+    }, [qr.createdAt, isExpired])
 
     // Start polling when QR code exists and payment is valid, or when payment method is selected (giống payment-page)
     useEffect(() => {
@@ -393,31 +189,31 @@ export default function CustomerDisplayPage() {
              paymentMethod === PaymentMethod.CASH ||
              paymentMethod === PaymentMethod.CREDIT_CARD ||
              paymentMethod === PaymentMethod.POINT)) {
-            // Nếu orderData chưa có, start polling ngay để fetch data
-            if (!orderData) {
+            // Nếu pollingOrder chưa có, start polling ngay để fetch data
+            if (!pollingOrder) {
                 setIsPolling(true)
                 return
             }
 
             // Check if payment is valid and has QR code (for BANK_TRANSFER)
-            const hasValidPaymentAndQr = orderData?.payment?.amount != null &&
-                orderData.payment.amount === orderData.subtotal &&
-                rawQrCode && rawQrCode.trim() !== ''
+            const hasValidPaymentAndQr = pollingOrder?.payment?.amount != null &&
+                pollingOrder.payment.amount === pollingOrder.subtotal &&
+                qrCode && qrCode.trim() !== ''
 
             if (hasValidPaymentAndQr) {
                 // Case 1: Valid QR code - check if payment is completed
-                if (orderData.payment.statusMessage === paymentStatus.COMPLETED) {
+                if (pollingOrder.payment.statusMessage === paymentStatus.COMPLETED) {
                     setIsPolling(false)
                 } else {
                     setIsPolling(true)
                 }
-            } else if (orderData?.payment && orderData.payment.amount !== orderData.subtotal) {
+            } else if (pollingOrder?.payment && pollingOrder.payment.amount !== pollingOrder.subtotal) {
                 // Case 2: Payment exists but amount doesn't match - start polling for status updates
                 setIsPolling(true)
-            } else if (orderData?.payment && !rawQrCode && orderData.payment.amount === orderData.subtotal) {
+            } else if (pollingOrder?.payment && !qrCode && pollingOrder.payment.amount === pollingOrder.subtotal) {
                 // Case 3: Payment exists but no QR code (amount < 2000) - start polling
                 setIsPolling(true)
-            } else if (!orderData?.payment) {
+            } else if (!pollingOrder?.payment) {
                 // Case 4: No payment exists yet - start polling to wait for payment creation
                 setIsPolling(true)
             } else {
@@ -426,7 +222,7 @@ export default function CustomerDisplayPage() {
         } else {
             setIsPolling(false)
         }
-    }, [isExpired, orderData, paymentMethod, rawQrCode])
+    }, [isExpired, pollingOrder, paymentMethod, qrCode])
 
     // Stable polling function (giống payment-page)
     const handlePolling = useCallback(async () => {
@@ -496,99 +292,6 @@ export default function CustomerDisplayPage() {
 
     // Đồng bộ với cửa sổ thu ngân; xem hook để biết vì sao phải xử lý localStorage.clear().
     useCustomerDisplaySync()
-
-    // Tính toán displayItems và cartTotals dựa trên dataSource đã xác định
-    const displayItems: (IDisplayCartItem | IDisplayOrderItem)[] | null = (() => {
-        switch (dataSource) {
-            case 'payment': {
-                // Get orderItems from orderData (đã ưu tiên paymentData.orderData)
-                // Ở payment phase, currentOrderItems là IOrderDetail[] từ API
-                const orderItemsToDisplay = currentOrderItems as IOrderDetail[]
-                return orderItemsToDisplay.length > 0 ? calculateOrderItemDisplay(orderItemsToDisplay, currentVoucher) : null
-            }
-            case 'cart':
-                return orderingData ? calculateCartItemDisplay(orderingData, currentVoucher) : null
-            case 'updateOrderStore':
-                // Sử dụng calculateOrderItemDisplay thay vì calculateCartItemDisplay để đảm bảo consistency với update order page
-                // transformedOrderItems đã là IOrderDetail[]
-                return transformedOrderItems.length > 0 ? calculateOrderItemDisplay(transformedOrderItems, currentVoucher) : null
-            case 'none':
-            default:
-                return null
-        }
-    })()
-
-    const cartTotals = (() => {
-        if (!displayItems) return null
-
-        switch (dataSource) {
-            case 'payment':
-                return calculatePlacedOrderTotals(displayItems as IDisplayOrderItem[], currentVoucher, deliveryFee, accumulatedPointsToUse)
-            case 'cart':
-                return calculateCartTotals(displayItems as IDisplayCartItem[], currentVoucher)
-            case 'updateOrderStore':
-                // Sử dụng calculatePlacedOrderTotals vì đã dùng calculateOrderItemDisplay
-                return calculatePlacedOrderTotals(displayItems as IDisplayOrderItem[], currentVoucher, deliveryFee, accumulatedPointsToUse)
-            case 'none':
-            default:
-                return null
-        }
-    })()
-
-    // Gộp khuyến mãi + voucher + điểm tích lũy thành một khoản để hiển thị (xem sumDiscounts).
-    const totalDiscount = sumDiscounts(cartTotals)
-
-    // Đơn có bất kỳ món giá tuỳ chỉnh nào thì cả khối giảm giá bị ẩn — đúng quy tắc màn
-    // thu ngân đang áp (`payment-page.tsx` bọc toàn bộ phần này trong `!hasCustomPriceItems`,
-    // và cũng khoá luôn sheet chọn voucher). Giá tính tiền lúc đó là giá nhân viên nhập tay.
-    const hasCustomPriceItems = currentOrderItems.some(
-        (item) => item.isCustomPrice === true || (item.customPrice != null && item.customPrice > 0),
-    )
-
-    // Số khách NHÌN THẤY phải đúng bằng số khách TRẢ. `subtotal` là con số API dùng để dựng
-    // mã QR — chính màn này cũng lấy nó để kiểm mã có hợp lệ không — nên ở bước thanh toán
-    // lấy thẳng từ đó, thay vì cộng lại từ giá niêm yết ở phía client. Cộng lại là chỗ sai
-    // với món giá tuỳ chỉnh, và là chỗ có thể lệch với mọi đơn khác nếu backend đổi cách tính.
-    // Bước đặt món chưa có đơn trên server nên vẫn phải dùng số tính ở client.
-    const grandTotal =
-        dataSource === 'payment' && orderData?.subtotal != null
-            ? orderData.subtotal
-            : cartTotals?.finalTotal || 0
-
-    // Cùng lý do, và cùng nguồn màn thu ngân đang dùng cho dòng này (`originalSubtotal`).
-    const subtotalBeforeDiscount =
-        dataSource === 'payment' && orderData?.originalSubtotal != null
-            ? orderData.originalSubtotal
-            : cartTotals?.subTotalBeforeDiscount || 0
-
-    // Validate QR code - must be after cartTotals calculation
-    // QR code chỉ hợp lệ khi payment amount = order total (tức là chưa bị thay đổi giá trị)
-    let hasValidPaymentAndQr = false
-
-    if (dataSource === 'payment' && orderData) {
-        // Validate for payment source using orderData
-        const paymentAmount = orderData?.payment?.amount
-        const subtotal = orderData?.subtotal
-        hasValidPaymentAndQr = paymentAmount != null &&
-            subtotal != null &&
-            paymentAmount === subtotal &&
-            !!(rawQrCode && rawQrCode.trim() !== '')
-    } else {
-        // For other data sources, no QR validation
-        hasValidPaymentAndQr = false
-    }
-
-    // Only display QR code if validation passes and payment method is not cash
-    const qrCode = hasValidPaymentAndQr && paymentMethod !== PaymentMethod.CASH ? rawQrCode : ''
-
-    // Thẻ này chỉ có nghĩa khi thật sự có mã để quét, hoặc khi đang chờ mã chuyển khoản
-    // được tạo. Tiền mặt, điểm, thẻ và bước sửa đơn đều không sinh mã — trước đây điều kiện
-    // là `qrCode || orderSlug`, mà `orderSlug` thì luôn có, nên màn khách vẫn bày ra tiêu đề
-    // "Quét để thanh toán" kèm đồng hồ đếm ngược mà chẳng có mã nào: bảo khách quét một thứ
-    // không tồn tại.
-    const isAwaitingQrCode =
-        dataSource === 'payment' && paymentMethod === PaymentMethod.BANK_TRANSFER && !qrCode
-    const shouldShowQrCard = !!qrCode || isAwaitingQrCode
 
     const renderPaymentSummary = () => {
         return (
@@ -682,7 +385,7 @@ export default function CustomerDisplayPage() {
                         {!isExpired && (
                         <div className="p-3 shrink-0 bg-gray-50">
                             <CustomerDisplayCountdown
-                                createdAt={orderData?.createdAt || timeDefaultExpired}
+                                createdAt={qr.createdAt || timeDefaultExpired}
                                 setIsExpired={handleExpire}
                             />
                         </div>
@@ -695,7 +398,7 @@ export default function CustomerDisplayPage() {
                 <div className="overflow-hidden shrink-0 bg-white rounded-xl border border-gray-200">
                     <div className="p-3 bg-gray-50">
                         <div className="space-y-2 text-xl tabular-nums">
-                            {!hasCustomPriceItems && (
+                            {!money.hasCustomPriceItems && (
                             <>
                             {/* Subtotal */}
                             <div className="flex justify-between items-center">
@@ -703,28 +406,28 @@ export default function CustomerDisplayPage() {
                                     từng in đậm; kích cỡ giờ lấy từ container (text-xl) thay vì tự
                                     khai lại text-sm để khỏi đè kích cỡ nhỏ hơn lên trên nó. */}
                                 <span className="font-bold whitespace-nowrap text-muted-foreground">{t('order.total')}</span>
-                                <span className="font-bold whitespace-nowrap text-muted-foreground">{formatCurrency(subtotalBeforeDiscount)}</span>
+                                <span className="font-bold whitespace-nowrap text-muted-foreground">{formatCurrency(money.subtotalBeforeDiscount)}</span>
                             </div>
 
                             {/* Gộp khuyến mãi + voucher + điểm tích lũy. Ba dòng riêng ở thang
                                 chữ mới chiếm đúng phần chiều cao mà ảnh QR cần để không tụt
                                 xuống dưới sàn 180px. Chi tiết từng loại vẫn còn ở màn thu ngân
                                 và trên hóa đơn in. */}
-                            {totalDiscount > 0 && (
+                            {money.discount > 0 && (
                                 <div className="flex justify-between items-center">
                                     <span className="whitespace-nowrap text-primary">{t('order.discount')}</span>
-                                    <span className="font-medium whitespace-nowrap text-primary">-{formatCurrency(totalDiscount)}</span>
+                                    <span className="font-medium whitespace-nowrap text-primary">-{formatCurrency(money.discount)}</span>
                                 </div>
                             )}
 
                             {/* Delivery Fee */}
-                            {currentDeliveryFee > 0 && (
+                            {money.deliveryFee > 0 && (
                                 <div className="flex justify-between items-center">
                                     {/* Không khai lại text-xl: container `space-y-2 text-xl` đã cấp cỡ chữ,
                                         khai lại chỉ tạo chỗ để một lần chỉnh thang chữ sau này bỏ sót
                                         (cùng lý do đã bỏ nó ở dòng tạm tính). */}
                                     <span className="italic whitespace-nowrap text-muted-foreground/70">{t('order.deliveryFee')}</span>
-                                    <span className="italic whitespace-nowrap text-muted-foreground/70">{formatCurrency(currentDeliveryFee)}</span>
+                                    <span className="italic whitespace-nowrap text-muted-foreground/70">{formatCurrency(money.deliveryFee)}</span>
                                 </div>
                             )}
                             </>
@@ -747,7 +450,7 @@ export default function CustomerDisplayPage() {
                                 <div className="flex justify-between items-center">
                                     <span className="text-xl portrait:text-2xl font-bold whitespace-nowrap text-gray-900">{t('order.totalPayment')}</span>
                                     <span className="text-4xl portrait:text-5xl font-bold whitespace-nowrap shrink-0 text-primary">
-                                        {formatCurrency(grandTotal)}
+                                        {formatCurrency(money.grandTotal)}
                                     </span>
                                 </div>
                             </div>
@@ -774,11 +477,12 @@ export default function CustomerDisplayPage() {
 
     // Show simple logo khi không có bất kỳ dữ liệu nào
     const hasAnyData =
-        (currentOrderItems && currentOrderItems.length > 0) ||
-        currentOwner ||
-        currentTable ||
-        currentDescription ||
-        qrCode
+        items.length > 0 ||
+        !!customer.name ||
+        !!customer.phone ||
+        !!customer.tableName ||
+        !!customer.note ||
+        !!qrCode
 
     if (!hasAnyData && !isPaymentFlowLoading) {
         return (
@@ -802,14 +506,17 @@ export default function CustomerDisplayPage() {
                     {/* Left: Order Details */}
                     <div className="flex flex-col gap-2 min-h-0 landscape:col-span-2">
                         {/* Customer Information Card - Only show if customer info exists */}
-                        {(currentOwner || currentType || currentTable || currentDescription) && (
+                        {(customer.name || customer.phone || customer.type || customer.tableName || customer.note) && (
                             <div className="p-4 bg-white rounded-xl border border-gray-200 shrink-0">
                                 <div className="flex gap-2 items-center mb-4">
                                     <div className="p-1.5 rounded-lg bg-primary/10">
                                         <User className="w-5 h-5 text-primary" />
                                     </div>
                                     <h2 className="text-sm font-semibold tracking-wide uppercase text-muted-foreground">{t("menu.customerInformation")}</h2>
-                                    {isRevealed && (
+                                    {/* Badge đi theo ĐÚNG nguồn đang quyết định che/hiện là `view.masked`;
+                                        một cờ `isRevealed` tự tính song song sẽ lệch với nó đúng một frame ở
+                                        nhịp cuối, tức badge còn khoe "đang hé" trong khi dữ liệu đã che lại. */}
+                                    {!view.masked && (
                                         <Badge variant="outline" className="ml-auto text-sm border-primary/50 text-primary">
                                             {t('order.revealingForCheck')} · {revealSecondsLeft}s
                                         </Badge>
@@ -817,43 +524,43 @@ export default function CustomerDisplayPage() {
                                 </div>
 
                                 <div className="grid gap-4 sm:grid-cols-2">
-                                    {currentOwner && currentOwner.firstName && (
+                                    {customer.name && (
                                         <div className="flex gap-2 items-start">
                                             <User className="mt-0.5 w-4 h-4 shrink-0 text-muted-foreground" />
                                             <div>
                                                 <div className="text-sm text-muted-foreground">{t("menu.customerName")}</div>
-                                                <div className="text-lg font-medium">{currentOwner?.firstName} {currentOwner?.lastName}</div>
+                                                <div className="text-lg font-medium">{customer.name}</div>
                                             </div>
                                         </div>
                                     )}
 
-                                    {displayOwnerPhone && (
+                                    {customer.phone && (
                                         <div className="flex gap-2 items-start">
                                             <Phone className="mt-0.5 w-4 h-4 shrink-0 text-muted-foreground" />
                                             <div>
                                                 <div className="text-sm text-muted-foreground">{t("order.phoneNumber")}</div>
-                                                <div className="text-lg font-medium">{displayOwnerPhone}</div>
+                                                <div className="text-lg font-medium">{customer.phone}</div>
                                             </div>
                                         </div>
                                     )}
 
-                                    {currentType && (
+                                    {customer.type && (
                                         <div className="flex gap-2 items-start">
                                             <MapPin className="mt-0.5 w-4 h-4 shrink-0 text-muted-foreground" />
                                             <div>
                                                 <div className="text-sm text-muted-foreground">{t("menu.orderType")}</div>
                                                 <div className="flex gap-2 items-center">
                                                     <span className="text-lg font-medium">
-                                                        {currentType === OrderTypeEnum.AT_TABLE
+                                                        {customer.type === OrderTypeEnum.AT_TABLE
                                                             ? t("menu.dineIn")
-                                                            : currentType === OrderTypeEnum.DELIVERY
+                                                            : customer.type === OrderTypeEnum.DELIVERY
                                                             ? t("menu.delivery")
                                                             : t("menu.takeAway")}
                                                     </span>
                                                     {/* Chỉ hiển thị table khi order type là AT_TABLE */}
-                                                    {currentType === OrderTypeEnum.AT_TABLE && currentTable && currentTable.name && (
+                                                    {customer.type === OrderTypeEnum.AT_TABLE && customer.tableName && (
                                                         <Badge className="px-1 py-0 text-base">
-                                                            {t("menu.tableNumber")} {currentTable?.name}
+                                                            {t("menu.tableNumber")} {customer.tableName}
                                                         </Badge>
                                                     )}
                                                 </div>
@@ -861,32 +568,32 @@ export default function CustomerDisplayPage() {
                                         </div>
                                     )}
 
-                                    {currentType === OrderTypeEnum.DELIVERY && displayDeliveryAddress && (
+                                    {customer.type === OrderTypeEnum.DELIVERY && customer.deliveryAddress && (
                                         <div className="flex gap-2 items-start sm:col-span-2">
                                             <MapPin className="mt-0.5 w-4 h-4 shrink-0 text-muted-foreground" />
                                             <div>
                                                 <div className="text-sm text-muted-foreground">{t("order.deliveryAddress")}</div>
-                                                <div className="text-lg font-medium">{displayDeliveryAddress}</div>
+                                                <div className="text-lg font-medium">{customer.deliveryAddress}</div>
                                             </div>
                                         </div>
                                     )}
 
-                                    {currentType === OrderTypeEnum.DELIVERY && displayDeliveryPhone && (
+                                    {customer.type === OrderTypeEnum.DELIVERY && customer.deliveryPhone && (
                                         <div className="flex gap-2 items-start">
                                             <Phone className="mt-0.5 w-4 h-4 shrink-0 text-muted-foreground" />
                                             <div>
                                                 <div className="text-sm text-muted-foreground">{t("order.deliveryPhone")}</div>
-                                                <div className="text-lg font-medium">{displayDeliveryPhone}</div>
+                                                <div className="text-lg font-medium">{customer.deliveryPhone}</div>
                                             </div>
                                         </div>
                                     )}
 
-                                    {currentDescription && (
+                                    {customer.note && (
                                         <div className="flex gap-2 items-start sm:col-span-2">
                                             <FileText className="mt-0.5 w-4 h-4 shrink-0 text-muted-foreground" />
                                             <div>
                                                 <div className="text-sm text-muted-foreground">{t("menu.description")}</div>
-                                                <div className="text-lg font-medium">{currentDescription}</div>
+                                                <div className="text-lg font-medium">{customer.note}</div>
                                             </div>
                                         </div>
                                     )}
@@ -919,97 +626,15 @@ export default function CustomerDisplayPage() {
                                                 <p className="text-xl font-medium">{t('order.loadingOrder')}</p>
                                             </div>
                                         </div>
-                                    ) : !currentOrderItems || currentOrderItems.length === 0 ? (
+                                    ) : items.length === 0 ? (
                                         <div className="flex flex-col gap-4 justify-center items-center h-full">
                                             <img src={OrderSuccess} className="w-32 h-32 opacity-20" />
                                         </div>
                                     ) : (
                                         <table className="w-full table-auto border-collapse">
                                             <tbody>
-                                            {currentOrderItems.map((item: IOrderItem | IOrderDetail, index: number) => {
-                                                // Extract data based on different item structures
-                                                let productName = ''
-                                                // let productSize = ''
-                                                let originalPrice = 0
-                                                let itemSlug = ''
-                                                let itemNote = ''
-                                                let itemQuantity = 1
-
-                                                if (dataSource === 'cart') {
-                                                    // IOrderItem structure from Order Flow Store
-                                                    const cartItem = item as IOrderItem
-                                                    productName = cartItem.name || ''
-                                                    // productSize = typeof cartItem.size === 'string' ? cartItem.size : (cartItem.size as ISize)?.name || ''
-                                                    originalPrice = cartItem.originalPrice || 0
-                                                    itemSlug = cartItem.slug || ''
-                                                    itemNote = cartItem.note || ''
-                                                    itemQuantity = cartItem.quantity || 1
-                                                } else if (dataSource === 'updateOrderStore') {
-                                                    // From update order store
-                                                    const updateItem = item as IOrderItem
-                                                    productName = updateItem.name || ''
-                                                    // productSize = typeof updateItem.size === 'string' ? updateItem.size : (updateItem.size as ISize)?.name || ''
-                                                    originalPrice = updateItem.originalPrice || 0
-                                                    itemSlug = updateItem.productSlug || ''
-                                                    itemNote = updateItem.note || ''
-                                                    itemQuantity = updateItem.quantity || 1
-                                                } else {
-                                                    // IOrderDetail structure from API (payment/orderData)
-                                                    const orderDetail = item as IOrderDetail
-                                                    productName = orderDetail?.variant?.product?.name || ''
-                                                    // productSize = orderDetail?.variant?.size?.name || ''
-                                                    originalPrice = orderDetail?.variant?.price || 0
-                                                    itemSlug = orderDetail?.variant?.product?.slug || ''
-                                                    itemNote = orderDetail?.note || ''
-                                                    itemQuantity = orderDetail?.quantity || 1
-                                                }
-
-                                                const displayItem = displayItems?.find((di: IDisplayCartItem | IDisplayOrderItem) => {
-                                                    let displaySlug = ''
-
-                                                    if (dataSource === 'updateOrderStore') {
-                                                        displaySlug = (di as IDisplayOrderItem).productSlug
-                                                    } else if (dataSource === 'cart') {
-                                                        displaySlug = (di as IDisplayCartItem).slug
-                                                    } else {
-                                                        displaySlug = 'productSlug' in di ? di.productSlug : di.slug
-                                                    }
-
-                                                    return displaySlug === itemSlug
-                                                })
-
-                                                const priceAfterPromotion = displayItem?.priceAfterPromotion || 0
-                                                const finalPrice = displayItem?.finalPrice || 0
-
-                                                const isSamePriceVoucher =
-                                                    currentVoucher?.type === VOUCHER_TYPE.SAME_PRICE_PRODUCT &&
-                                                    currentVoucher?.voucherProducts?.some((vp) => {
-                                                        const voucherProductSlug = vp?.product?.slug
-                                                        return voucherProductSlug && itemSlug && voucherProductSlug === itemSlug
-                                                    })
-
-                                                const hasPromotionDiscount = (displayItem?.promotionDiscount || 0) > 0
-
-                                                // Món giá tuỳ chỉnh: giá tính tiền là giá nhân viên NHẬP TAY.
-                                                // `variant.price` lúc này chỉ là giá tham khảo lúc tạo món, và
-                                                // loại đơn này không áp khuyến mãi hay voucher.
-                                                const itemCustomPrice = item.customPrice
-                                                const isItemCustomPrice =
-                                                    item.isCustomPrice === true ||
-                                                    (itemCustomPrice != null && itemCustomPrice > 0)
-
-                                                const displayPrice = isItemCustomPrice
-                                                    ? itemCustomPrice ?? 0
-                                                    : isSamePriceVoucher
-                                                        ? finalPrice
-                                                        : hasPromotionDiscount
-                                                            ? priceAfterPromotion
-                                                            : originalPrice
-
-                                                // const shouldShowLineThrough = isSamePriceVoucher || hasPromotionDiscount
-
-                                                return (
-                                                    <tr key={item.id || index} className={`border-b border-dashed border-gray-300 ${index % 2 === 0 ? 'bg-gray-50/30' : ''}`}>
+                                            {items.map((item, index) => (
+                                                    <tr key={item.key} className={`border-b border-dashed border-gray-300 ${index % 2 === 0 ? 'bg-gray-50/30' : ''}`}>
                                                         {/* Dùng <table> thật, không phải grid theo từng hàng.
                                                             Trước đây MỖI hàng món là một `grid` RIÊNG, nên track `auto`
                                                             chỉ đo nội dung của chính hàng đó — các hàng không thể nào
@@ -1021,11 +646,11 @@ export default function CustomerDisplayPage() {
                                                         <td className="py-3 w-full align-middle">
                                                             <div className="flex flex-col gap-1.5 min-w-0">
                                                                 <div className="w-full text-xl font-semibold leading-tight truncate">
-                                                                    {productName}
+                                                                    {item.name}
                                                                 </div>
-                                                                {itemNote && (
+                                                                {item.note && (
                                                                     <div className="text-base leading-tight text-muted-foreground">
-                                                                        {itemNote}
+                                                                        {item.note}
                                                                     </div>
                                                                 )}
                                                             </div>
@@ -1033,22 +658,21 @@ export default function CustomerDisplayPage() {
 
                                                         <td className="py-3 pl-8 w-px align-middle whitespace-nowrap">
                                                             <Badge variant='outline' className='justify-center w-full text-base tabular-nums border-muted-foreground/50 text-muted-foreground'>
-                                                                {formatCurrency(displayPrice)}
+                                                                {formatCurrency(item.unitPrice)}
                                                             </Badge>
                                                         </td>
 
                                                         <td className="py-3 pl-8 w-px align-middle whitespace-nowrap">
                                                             <Badge className='justify-center w-full text-base'>
-                                                                x{itemQuantity}
+                                                                x{item.quantity}
                                                             </Badge>
                                                         </td>
 
                                                         <td className="py-3 pl-8 w-px text-xl font-semibold tabular-nums text-right align-middle whitespace-nowrap text-primary">
-                                                            {formatCurrency(displayPrice * itemQuantity)}
+                                                            {formatCurrency(item.lineTotal)}
                                                         </td>
                                                     </tr>
-                                                )
-                                            })}
+                                            ))}
                                             </tbody>
                                         </table>
                                     )}

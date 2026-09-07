@@ -877,33 +877,24 @@ export const useOrderFlowStore = create<IOrderFlowStore>()(
         // của đơn trước trong lúc request đơn mới chưa xong (TRE-476).
         if (order.slug !== paymentData.orderSlug) return
 
-        const existingPayment = paymentData.orderData?.payment
-        const hasQrCodeInStore = !!paymentData.qrCode && paymentData.qrCode.trim() !== ''
-
-        let mergedOrder = order
+        const hasQrCodeInStore =
+          !!paymentData.qrCode && paymentData.qrCode.trim() !== ''
 
         // API có payment: ưu tiên dùng từ API, chỉ ghép thêm QR của store khi API chưa trả.
-        if (order.payment) {
-          if (hasQrCodeInStore && !order.payment.qrCode) {
-            mergedOrder = {
-              ...order,
-              payment: {
-                ...order.payment,
-                qrCode: paymentData.qrCode,
-              },
-            }
-          }
-        }
-        // API chưa trả payment nhưng store đang giữ một payment THẬT của cùng đơn này.
-        else if (existingPayment && hasQrCodeInStore) {
-          mergedOrder = {
-            ...order,
-            payment: existingPayment,
-          }
-        }
-        // Cố ý KHÔNG có nhánh tự dựng payment từ `paymentData.qrCode`: nhánh cũ gán
-        // `amount = order.subtotal` nên QR sót lại luôn vượt qua kiểm tra
-        // `payment.amount === subtotal` ở màn hình phụ và được hiển thị cho đơn mới.
+        const mergedOrder =
+          order.payment && hasQrCodeInStore && !order.payment.qrCode
+            ? { ...order, payment: { ...order.payment, qrCode: paymentData.qrCode } }
+            : order
+
+        // API KHÔNG còn payment nghĩa là BE đã huỷ nó thật (sửa món -> cancelPayment ->
+        // soft delete). `orderData` chỉ có DUY NHẤT hàm này ghi vào, còn `initiatePayment`
+        // chỉ ghi `qrCode` chứ không ghi `orderData.payment` — nên payment đang nằm trong
+        // store thì chắc chắn từng được API xác nhận. Vắng mặt bây giờ là bị xoá, không
+        // phải trả thiếu tạm thời, nên nhánh "giữ payment cũ" ở đây trước kia không bảo vệ
+        // được gì: nó chỉ hồi sinh một QR đã chết, ghi số tiền cũ, trên màn hình quay ra
+        // quầy. Nặng hơn: `shouldSync` bên `payment-page` so API với store, nên giữ lại
+        // làm điều kiện sync không bao giờ hội tụ và trang sập với React #185 (TRE-478).
+        const paymentDropped = !mergedOrder.payment
 
         set({
           paymentData: {
@@ -914,6 +905,7 @@ export const useOrderFlowStore = create<IOrderFlowStore>()(
             orderData: mergedOrder,
             paymentAmount: mergedOrder.payment?.amount || 0,
             paymentSlug: mergedOrder.payment?.slug || '',
+            ...(paymentDropped ? { qrCode: '', isQrValid: false } : {}),
           },
           lastModified: moment().valueOf(),
         })

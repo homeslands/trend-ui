@@ -18,6 +18,15 @@ vi.mock('@/hooks', async (importOriginal) => ({
   }),
 }))
 
+// `useDisplayView` gọi `useCalculateDeliveryFee` (bên trong là một `useQuery`) để tính phí
+// ship ở bước đặt món, nên render trần không còn đủ nữa: không có QueryClientProvider thì
+// React Query ném ngay. Mock ở đây cho đúng phạm vi của các test này — chúng kiểm màn thanh
+// toán, nơi phí ship lấy từ đơn trên server chứ không phải từ quãng đường.
+vi.mock('@/utils', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/utils')>()),
+  useCalculateDeliveryFee: () => ({ deliveryFee: 0 }),
+}))
+
 const { default: CustomerDisplayPage } = await import('../page')
 
 /**

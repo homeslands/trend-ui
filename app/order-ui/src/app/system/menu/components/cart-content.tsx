@@ -387,6 +387,9 @@ export function CartContent() {
               )}
             </div>
 
+            {/* Màn hình phụ che SĐT và địa chỉ ở mọi bước vì nó quay ra quầy; nút này hé
+                lại đúng một nhịp ngắn để khách soát trước khi thu ngân tạo đơn. */}
+
             <div className="space-y-1 text-sm">
               <div className="flex flex-col w-full text-sm text-muted-foreground">
                 {hasCustomPriceItems ? (

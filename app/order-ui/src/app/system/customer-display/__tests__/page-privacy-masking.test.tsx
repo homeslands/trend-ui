@@ -24,6 +24,15 @@ vi.mock('@/hooks', async (importOriginal) => ({
   }),
 }))
 
+// `useDisplayView` gọi `useCalculateDeliveryFee` (bên trong là một `useQuery`) để tính phí
+// ship ở bước đặt món, nên render trần không còn đủ nữa: không có QueryClientProvider thì
+// React Query ném ngay. Mock ở đây cho đúng phạm vi của các test này — chúng kiểm màn thanh
+// toán, nơi phí ship lấy từ đơn trên server chứ không phải từ quãng đường.
+vi.mock('@/utils', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/utils')>()),
+  useCalculateDeliveryFee: () => ({ deliveryFee: 0 }),
+}))
+
 const { default: CustomerDisplayPage } = await import('../page')
 
 const PHONE = '0900000001'
@@ -58,7 +67,7 @@ const orderingDelivery = {
   deliveryPhone: PHONE,
 } as unknown as IOrderingData
 
-describe('CustomerDisplayPage - che thông tin cá nhân ở bước thanh toán', () => {
+describe('CustomerDisplayPage - che thông tin cá nhân', () => {
   beforeEach(() => {
     useOrderFlowStore.getState().clearAllData()
     useCustomerDisplaySignalStore.getState().hide()
@@ -144,7 +153,12 @@ describe('CustomerDisplayPage - che thông tin cá nhân ở bước thanh toán
     expect(screen.getByText('Nguyen Van A')).toBeInTheDocument()
   })
 
-  it('hiện đầy đủ số điện thoại và địa chỉ ở bước đặt món để khách soát', () => {
+  /**
+   * TRE-478 đảo quyết định của TRE-476 ở điểm này, có chủ đích: màn hình phụ quay ra
+   * quầy ở MỌI bước, không riêng bước thanh toán, nên che là mặc định. Khách vẫn soát
+   * được vì nút "hé thông tin" nay có ở cả ba màn thu ngân, không chỉ màn thanh toán.
+   */
+  it('che số điện thoại và địa chỉ ở bước đặt món, hé khi thu ngân bấm', () => {
     useOrderFlowStore.setState({
       currentStep: OrderFlowStep.ORDERING,
       orderingData: {
@@ -152,21 +166,28 @@ describe('CustomerDisplayPage - che thông tin cá nhân ở bước thanh toán
         orderItems: [
           {
             id: 'item-1',
-            slug: 'item-1',
+            slug: 'product-1',
+            productSlug: 'product-1',
+            name: 'Cà phê sữa',
             quantity: 1,
             originalPrice: 50000,
-            price: 50000,
+            note: '',
+            promotion: null,
             promotionValue: 0,
-            variant: 'variant-1',
-            productSlug: 'product-1',
+            variant: { slug: 'variant-1', price: 50000, size: { name: 'M' } },
           },
         ],
       } as unknown as IOrderingData,
       isHydrated: true,
     })
 
-    render(<CustomerDisplayPage />)
+    const { unmount } = render(<CustomerDisplayPage />)
+    expect(screen.queryByText(PHONE)).not.toBeInTheDocument()
+    expect(screen.queryByText(ADDRESS)).not.toBeInTheDocument()
+    unmount()
 
+    useCustomerDisplaySignalStore.getState().reveal()
+    render(<CustomerDisplayPage />)
     expect(screen.getAllByText(PHONE).length).toBeGreaterThan(0)
     expect(screen.getByText(ADDRESS)).toBeInTheDocument()
   })
