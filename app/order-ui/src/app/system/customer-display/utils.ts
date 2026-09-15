@@ -66,11 +66,8 @@ interface IDiscountBreakdown {
 }
 
 /**
- * Cộng khuyến mãi + voucher + điểm tích lũy thành một khoản duy nhất.
- *
- * Ở thang chữ 20px, ba dòng giảm giá riêng biệt chiếm ~84px trong cột phải — đúng phần
- * chiều cao mà ảnh QR cần để không tụt xuống dưới sàn 180px. Khách cần biết mình được
- * giảm bao nhiêu; chi tiết từng loại vẫn còn ở màn thu ngân và trên hóa đơn in.
+ * Cộng khuyến mãi + voucher + điểm tích lũy thành một khoản duy nhất: tổng được giảm, và
+ * là số tiền của dòng gộp khi `pickDiscountRows` phải gộp (có thẻ QR, từ hai loại trở lên).
  *
  * Phí giao hàng KHÔNG nằm trong đây — nó cộng thêm chứ không giảm đi.
  */
@@ -82,4 +79,52 @@ export function sumDiscounts(totals: IDiscountBreakdown | null | undefined): num
     (totals.voucherDiscount || 0) +
     (totals.accumulatedPointsToUse || 0)
   )
+}
+
+/**
+ * Vùng cuộn còn nội dung bị khuất dưới đáy không. Chừa 1px cho sai số làm tròn subpixel,
+ * nếu không lớp mờ gợi ý "còn món bên dưới" cứ bật lại khi đã cuộn sát đáy.
+ */
+export function hasMoreBelow(scrollTop: number, clientHeight: number, scrollHeight: number): boolean {
+  return scrollTop + clientHeight < scrollHeight - 1
+}
+
+export type DiscountKind = 'promotion' | 'voucher' | 'loyaltyPoint'
+
+export interface IDiscountLine {
+  kind: DiscountKind
+  amount: number
+}
+
+/** Một dòng giảm giá thật sự render: một loại cụ thể, hoặc `total` khi phải gộp. */
+export interface IDiscountRow {
+  kind: DiscountKind | 'total'
+  amount: number
+}
+
+/** Các khoản giảm giá khác 0, theo đúng thứ tự màn thu ngân liệt kê. */
+export function buildDiscountLines(totals: IDiscountBreakdown | null | undefined): IDiscountLine[] {
+  if (!totals) return []
+
+  const lines: IDiscountLine[] = [
+    { kind: 'promotion', amount: totals.promotionDiscount || 0 },
+    { kind: 'voucher', amount: totals.voucherDiscount || 0 },
+    { kind: 'loyaltyPoint', amount: totals.accumulatedPointsToUse || 0 },
+  ]
+  return lines.filter((line) => line.amount > 0)
+}
+
+/**
+ * Chọn dòng giảm giá để render, cùng nhãn với màn thu ngân (TRE-479).
+ *
+ * Không có thẻ QR thì tách theo loại. Có thẻ QR mà từ hai loại trở lên thì gộp một dòng:
+ * ở thang chữ 20px mỗi dòng tốn ~36px trong cột phải, ba dòng riêng ăn đúng phần chiều cao
+ * mà ảnh QR cần để không tụt xuống dưới sàn 180px (xem `renderPaymentSummary` ở page.tsx).
+ * Chỉ một loại thì một dòng dù tách hay gộp, nên vẫn giữ nhãn cụ thể.
+ */
+export function pickDiscountRows(lines: IDiscountLine[], hasQrCard: boolean): IDiscountRow[] {
+  if (hasQrCard && lines.length > 1) {
+    return [{ kind: 'total', amount: lines.reduce((sum, line) => sum + line.amount, 0) }]
+  }
+  return lines
 }

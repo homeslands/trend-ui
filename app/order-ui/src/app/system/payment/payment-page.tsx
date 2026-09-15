@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui'
 import { useAutoPrintQRPayment, useAutoPrintTemporaryPayment, useExportPayment, useGetOrderProvisionalBill, useInitiatePayment, useOrderBySlug, usePaymentResolver, useValidateVoucherPaymentMethod } from '@/hooks'
 import { PaymentMethod, paymentStatus, Role, ROUTE, VOUCHER_TYPE } from '@/constants'
-import { calculateOrderItemDisplay, calculatePlacedOrderTotals, formatCurrency, loadDataToPrinter, showToast } from '@/utils'
+import { calculateCashTender, calculateOrderItemDisplay, calculatePlacedOrderTotals, formatCurrency, getCashAmountDue, loadDataToPrinter, showToast } from '@/utils'
 import { ButtonLoading } from '@/components/app/loading'
 import { OrderStatus, OrderTypeEnum } from '@/types'
 import PaymentPageSkeleton from "@/app/client/payment/skeleton/page"
@@ -24,7 +24,9 @@ import { StaffVoucherListSheetInPayment } from '@/components/app/sheet';
 import { StaffLoyaltyPointSelector, StaffPaymentMethodSelect } from '@/components/app/select';
 import { pickOrderForSlug } from '@/app/system/customer-display/utils'
 import { useClearPaymentDataOnLeave } from './use-clear-payment-data-on-leave'
+import { useSyncPaymentMethodToStore } from './use-sync-payment-method'
 import { buildOrderSyncSignature } from './order-sync-signature'
+import StaffCashTenderedPanel from './staff-cash-tendered-panel'
 
 export default function PaymentPage() {
   const [searchParams] = useSearchParams()
@@ -62,6 +64,7 @@ export default function PaymentPage() {
     updatePaymentMethod,
     updateQrCode,
     setOrderFromAPI,
+    setCashReceived,
     clearPaymentData
   } = useOrderFlowStore()
 
@@ -118,6 +121,10 @@ export default function PaymentPage() {
     return defaultMethod || PaymentMethod.BANK_TRANSFER
   }, [pendingPaymentMethod, paymentData?.paymentMethod, voucherPaymentMethods, defaultMethod, effectiveMethods])
 
+  // Đồng bộ store theo phương thức đang hiển thị (voucher-derived), để màn hình phụ của
+  // khách không lệch với thu ngân trước khi thu ngân bấm radio (TRE-479).
+  useSyncPaymentMethodToStore(slug, paymentMethod as PaymentMethod, pendingPaymentMethod)
+
   // Check if there's a conflict between voucher payment methods and user's available payment methods
   const hasVoucherPaymentConflict = useMemo(() => {
     return effectiveMethods.length === 0 && !!voucher
@@ -128,6 +135,12 @@ export default function PaymentPage() {
   const isPointReady =
     paymentMethod !== PaymentMethod.POINT ||
     !!(paymentData?.qrToken || paymentData?.transactionId)
+
+  // Tiền khách đưa chỉ để thu ngân thối cho đúng, không gửi API. Bỏ trống thì thanh toán như cũ,
+  // đã nhập mà thiếu thì chặn (TRE-479).
+  const cashAmountDue = getCashAmountDue(orderData?.subtotal)
+  const cashTender = calculateCashTender(cashAmountDue, paymentData?.cashReceived ?? null)
+  const isCashShortage = paymentMethod === PaymentMethod.CASH && cashTender.status === 'short'
 
   useEffect(() => {
     if (slug) {
@@ -430,6 +443,7 @@ export default function PaymentPage() {
 
   const handleConfirmPayment = () => {
     if (!slug || !paymentMethod) return
+    if (isCashShortage) return
     setIsLoading(true)
 
     if (paymentMethod === PaymentMethod.BANK_TRANSFER) {
@@ -601,8 +615,8 @@ export default function PaymentPage() {
             </div>
 
             {/* Customer Information */}
-            <div className="grid grid-cols-1 justify-between items-center py-2 rounded-sm bg-background sm:grid-cols-2">
-              <div className="flex flex-col col-span-1 gap-1 sm:border-r">
+            <div className="grid grid-cols-1 gap-y-3 justify-between items-center px-4 py-3 rounded-md border bg-background sm:grid-cols-2">
+              <div className="flex flex-col col-span-1 gap-1 sm:pr-4 sm:border-r">
                 <div className="grid grid-cols-2 gap-2">
                   <h3 className="col-span-1 text-sm font-bold">
                     {t('order.customerName')}
@@ -702,10 +716,13 @@ export default function PaymentPage() {
               </span>
             </div>
             <div className="flex flex-col w-full rounded-md border bg-background">
+              {/* Chỉ danh sách món cuộn; phần tổng tiền, voucher, phương thức thanh toán và nút
+                  xác nhận bên dưới luôn nằm gần, thu ngân không phải cuộn cả trang với đơn dài. */}
+              <div className="overflow-y-auto max-h-[min(45vh,28rem)] border-b">
               {order?.result.orderItems.map((item) => (
                 <div
                   key={item.slug}
-                  className="grid gap-4 items-center p-4 pb-4 w-full border-b"
+                  className="grid gap-4 items-center p-4 pb-4 w-full border-b last:border-b-0"
                 >
                   {(() => {
                     if (item?.variant?.product?.isCustomPrice === true) {
@@ -785,6 +802,7 @@ export default function PaymentPage() {
                   )}
                 </div>
               ))}
+              </div>
               <div className="flex flex-col gap-2 items-end p-4 w-full">
                 <div className="flex w-[20rem] flex-col">
                   {!hasCustomPriceItems && (
@@ -933,6 +951,18 @@ export default function PaymentPage() {
               total={order.result ? order.result.subtotal : 0}
               onSubmit={handleSelectPaymentMethod}
               initialQrToken={paymentData?.qrToken}
+              sidePanel={
+                paymentMethod === PaymentMethod.CASH ? (
+                  <StaffCashTenderedPanel
+                    amountDue={cashAmountDue}
+                    value={paymentData?.cashReceived ?? null}
+                    onChange={setCashReceived}
+                    onSubmit={() => {
+                      if (!isPendingInitiatePayment) handleConfirmPayment()
+                    }}
+                  />
+                ) : undefined
+              }
             />
             {!hasCustomPriceItems && order?.result.owner.firstName !== 'Default' && order?.result.owner.role.name === Role.CUSTOMER && (
               <StaffLoyaltyPointSelector
@@ -988,7 +1018,7 @@ export default function PaymentPage() {
                   </>
                 ) : (
                   <Button
-                    disabled={isDisabled || isPendingInitiatePayment || !isPointReady}
+                    disabled={isDisabled || isPendingInitiatePayment || !isPointReady || isCashShortage}
                     className="w-fit"
                     onClick={handleConfirmPayment}
                   >

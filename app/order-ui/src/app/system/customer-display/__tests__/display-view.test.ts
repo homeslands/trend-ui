@@ -318,3 +318,124 @@ describe('buildDisplayView - phiên thanh toán còn sót lại', () => {
     expect(view.qr.code).toBe('')
   })
 })
+
+describe('buildDisplayView - tiền khách đưa (TRE-479)', () => {
+  const cashOrder = {
+    slug: 'order-a',
+    subtotal: 35000,
+    originalSubtotal: 35000,
+    orderItems: [],
+    voucher: null,
+    type: OrderTypeEnum.AT_TABLE,
+  } as unknown as IOrder
+
+  const paymentView = (paymentData: Partial<IPaymentData>, apiOrder: IOrder | null = cashOrder) =>
+    buildDisplayView({
+      ...emptyInput,
+      mode: 'payment',
+      paymentData: { orderSlug: 'order-a', paymentMethod: PaymentMethod.CASH, ...paymentData } as unknown as IPaymentData,
+      apiOrder,
+    })
+
+  it('tính tiền thừa từ subtotal của server', () => {
+    expect(paymentView({ cashReceived: 50000 }).cash).toEqual({ received: 50000, change: 15000, shortage: 0 })
+  })
+
+  it('đưa thiếu thì trả số còn thiếu', () => {
+    expect(paymentView({ cashReceived: 20000 }).cash).toEqual({ received: 20000, change: 0, shortage: 15000 })
+  })
+
+  it('tính lại theo subtotal mới sau khi áp voucher', () => {
+    const discounted = { ...cashOrder, subtotal: 25000 } as IOrder
+
+    expect(paymentView({ cashReceived: 50000 }, discounted).cash?.change).toBe(25000)
+  })
+
+  it('không có gì khi chưa nhập', () => {
+    expect(paymentView({ cashReceived: null }).cash).toBeNull()
+    expect(paymentView({}).cash).toBeNull()
+  })
+
+  it('không có gì khi không trả tiền mặt', () => {
+    expect(paymentView({ paymentMethod: PaymentMethod.BANK_TRANSFER, cashReceived: 50000 }).cash).toBeNull()
+  })
+
+  it('không có gì khi đơn được miễn thu', () => {
+    const tiny = { ...cashOrder, subtotal: 1500 } as IOrder
+
+    expect(paymentView({ cashReceived: 50000 }, tiny).cash).toBeNull()
+  })
+
+  it('không có gì khi chưa có đơn từ server', () => {
+    expect(paymentView({ cashReceived: 50000 }, null).cash).toBeNull()
+  })
+
+  it('không rò sang bước khác dù localStorage còn paymentData cũ', () => {
+    const view = buildDisplayView({
+      ...emptyInput,
+      mode: 'none',
+      paymentData: { orderSlug: 'order-a', paymentMethod: PaymentMethod.CASH, cashReceived: 50000 } as unknown as IPaymentData,
+      apiOrder: cashOrder,
+    })
+
+    expect(view.cash).toBeNull()
+  })
+})
+
+describe('buildDisplayView - giá gốc và các khoản giảm giá', () => {
+  const promoItem = {
+    id: 'item-promo',
+    slug: 'item-promo',
+    quantity: 1,
+    promotion: { type: 'per-product', value: 10 },
+    variant: { price: 100000, product: { slug: 'product-promo', name: 'Món khuyến mãi' } },
+  }
+  const plainItem = {
+    id: 'item-plain',
+    slug: 'item-plain',
+    quantity: 1,
+    promotion: null,
+    variant: { price: 30000, product: { slug: 'product-plain', name: 'Món thường' } },
+  }
+
+  const view = (orderItems: unknown[], extra: Partial<IOrder> = {}) =>
+    buildDisplayView({
+      ...emptyInput,
+      mode: 'payment',
+      paymentData: { orderSlug: 'order-a', paymentMethod: PaymentMethod.CASH } as unknown as IPaymentData,
+      apiOrder: {
+        slug: 'order-a',
+        subtotal: 120000,
+        originalSubtotal: 130000,
+        orderItems,
+        voucher: null,
+        type: OrderTypeEnum.AT_TABLE,
+        ...extra,
+      } as unknown as IOrder,
+    })
+
+  it('món có khuyến mãi mang theo giá gốc để gạch ngang, giống màn thu ngân', () => {
+    const [promo, plain] = view([promoItem, plainItem]).items
+
+    expect(promo.unitPrice).toBe(90000)
+    expect(promo.originalUnitPrice).toBe(100000)
+    expect(plain.unitPrice).toBe(30000)
+    expect(plain.originalUnitPrice).toBeNull()
+  })
+
+  it('món giá tuỳ chỉnh không có giá gốc để gạch', () => {
+    const custom = { ...promoItem, isCustomPrice: true, customPrice: 50000 }
+
+    expect(view([custom]).items[0].originalUnitPrice).toBeNull()
+  })
+
+  it('tách các khoản giảm giá khác 0 theo loại', () => {
+    const { money } = view([promoItem, plainItem], { accumulatedPointsToUse: 20000 })
+
+    expect(money.discountLines).toEqual([
+      { kind: 'promotion', amount: 10000 },
+      { kind: 'loyaltyPoint', amount: 20000 },
+    ])
+    expect(money.discount).toBe(30000)
+  })
+})

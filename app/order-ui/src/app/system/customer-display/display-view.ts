@@ -1,6 +1,8 @@
 import {
+  calculateCashTender,
   calculateOrderItemDisplay,
   calculatePlacedOrderTotals,
+  getCashAmountDue,
   transformOrderItemToOrderDetail,
 } from '@/utils'
 import { PaymentMethod, VOUCHER_TYPE } from '@/constants'
@@ -8,7 +10,14 @@ import { IOrder, IOrderDetail, IOrderItem, OrderTypeEnum } from '@/types'
 import { IProduct } from '@/types/product.type'
 import { IOrderingData, IPaymentData, IUpdatingData } from '@/stores'
 
-import { maskPhoneNumber, pickOrderForSlug, shortenAddress, sumDiscounts } from './utils'
+import {
+  buildDiscountLines,
+  IDiscountLine,
+  maskPhoneNumber,
+  pickOrderForSlug,
+  shortenAddress,
+  sumDiscounts,
+} from './utils'
 
 export type DisplayMode = 'ordering' | 'payment' | 'updating' | 'none'
 
@@ -18,6 +27,8 @@ export interface IDisplayRow {
   note: string
   quantity: number
   unitPrice: number
+  /** Giá niêm yết để gạch ngang khi món đang được giảm; `null` khi không giảm (TRE-479). */
+  originalUnitPrice: number | null
   lineTotal: number
 }
 
@@ -36,6 +47,8 @@ export interface ICustomerDisplayView {
   money: {
     subtotalBeforeDiscount: number
     discount: number
+    /** Từng khoản giảm giá khác 0; `discount` là tổng của chúng (TRE-479). */
+    discountLines: IDiscountLine[]
     deliveryFee: number
     grandTotal: number
     hasCustomPriceItems: boolean
@@ -45,6 +58,12 @@ export interface ICustomerDisplayView {
     awaiting: boolean
     createdAt: string | null
   }
+  /** Tiền khách đưa khi trả tiền mặt ở bước thanh toán, `null` khi không áp dụng (TRE-479). */
+  cash: {
+    received: number
+    change: number
+    shortage: number
+  } | null
   masked: boolean
 }
 
@@ -213,12 +232,22 @@ export function buildDisplayView(
           ? (shown?.priceAfterPromotion ?? 0)
           : (detail.variant?.price ?? 0)
 
+    // Giá gốc gạch ngang, cùng điều kiện với màn thu ngân (`payment-page.tsx`): món được giảm
+    // (khuyến mãi hoặc voucher đồng giá) và giá niêm yết khác giá đang bán. Món giá tuỳ chỉnh
+    // không có giá niêm yết để so.
+    const listPrice = detail.variant?.price ?? 0
+    const originalUnitPrice =
+      !isCustom && (isSamePriceVoucher || hasPromotionDiscount) && listPrice !== unitPrice
+        ? listPrice
+        : null
+
     return {
       key: detail.id || detail.slug || `${productSlug}-${index}`,
       name: detail.variant?.product?.name ?? '',
       note: detail.note ?? '',
       quantity: detail.quantity ?? 0,
       unitPrice,
+      originalUnitPrice,
       lineTotal: unitPrice * (detail.quantity ?? 0),
     }
   })
@@ -231,6 +260,21 @@ export function buildDisplayView(
     mode === 'payment' && paymentOrder?.subtotal != null
       ? paymentOrder.subtotal
       : (totals?.finalTotal ?? 0)
+
+  // Dùng `paymentOrder.subtotal`, cùng số với màn thu ngân, không dùng `grandTotal` vì nó rơi về
+  // số tính ở client khi chưa có đơn. Chưa có đơn thì thà không hiện còn hơn hiện tiền thừa sai.
+  const cashReceived = paymentData?.cashReceived ?? null
+  const cashAmountDue = getCashAmountDue(paymentOrder?.subtotal)
+  const cash =
+    mode === 'payment' &&
+    paymentData?.paymentMethod === PaymentMethod.CASH &&
+    cashReceived != null &&
+    cashAmountDue > 0
+      ? (() => {
+          const { change, shortage } = calculateCashTender(cashAmountDue, cashReceived)
+          return { received: cashReceived, change, shortage }
+        })()
+      : null
 
   const subtotalBeforeDiscount =
     mode === 'payment' && paymentOrder?.originalSubtotal != null
@@ -326,6 +370,7 @@ export function buildDisplayView(
     money: {
       subtotalBeforeDiscount,
       discount: sumDiscounts(totals),
+      discountLines: buildDiscountLines(totals),
       deliveryFee,
       grandTotal,
       hasCustomPriceItems,
@@ -338,6 +383,7 @@ export function buildDisplayView(
         !qrCode,
       createdAt: paymentOrder?.createdAt ?? null,
     },
+    cash,
     masked,
   }
 }

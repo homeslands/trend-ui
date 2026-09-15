@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { User, Phone, MapPin, FileText, QrCode, AlertCircle } from "lucide-react"
+import { User, Phone, MapPin, FileText, QrCode, AlertCircle, Banknote } from "lucide-react"
 
 import { Badge } from "@/components/ui"
 import { formatCurrency } from "@/utils"
@@ -10,9 +10,17 @@ import { PaymentMethod, paymentStatus } from "@/constants"
 import { OrderStatus, OrderTypeEnum } from "@/types"
 import { CustomerDisplayCountdown } from "@/components/app/countdown"
 import { PAYMENT_WINDOW_SECONDS } from "@/components/app/countdown/customer-display-countdown"
-import { pickOrderForSlug } from "./utils"
+import { hasMoreBelow, IDiscountRow, pickDiscountRows, pickOrderForSlug } from "./utils"
 import { useCustomerDisplaySync } from "./use-customer-display-sync"
 import { useDisplayView } from "./use-display-view"
+
+// Cùng nhãn với màn thu ngân (`payment-page.tsx`), để khách và nhân viên đọc cùng một chữ.
+const DISCOUNT_LABEL_KEYS: Record<IDiscountRow['kind'], string> = {
+    promotion: 'order.promotionDiscount',
+    voucher: 'order.voucher',
+    loyaltyPoint: 'order.loyaltyPoint',
+    total: 'order.discount',
+}
 
 export default function CustomerDisplayPage() {
     const { t } = useTranslation("menu")
@@ -35,7 +43,38 @@ export default function CustomerDisplayPage() {
     // `switch (dataSource)` song song, nên mỗi bước tính tiền và che thông tin theo một
     // đường riêng — chính là chỗ sinh ra lệch số với màn thu ngân (xem `display-view.ts`).
     const { view, orderSlug, isOrderLoading, refetchOrder, apiOrder } = useDisplayView()
-    const { items, customer, money, qr } = view
+    const { items, customer, money, qr, cash } = view
+    // Có thẻ tiền mặt (nghĩa là không có thẻ QR) thì ở hướng ngang bốn thẻ dùng chung một
+    // lưới hai hàng: khách hàng ↔ tổng tiền, danh sách món ↔ tiền mặt, cùng khoảng cách 8px.
+    // Thẻ tổng tiền cao bằng thẻ khách hàng (nội dung căn trên); thẻ tiền mặt thẳng mép trên
+    // với danh sách món nhưng cao theo nội dung (self-start), vì danh sách món dài bao nhiêu
+    // cũng được (TRE-479). Bước QR giữ nguyên bố cục cột cũ.
+    const alignCashRows = !!cash
+    // "Tổng tiền hàng" chỉ có nghĩa khi khác "Tổng tiền" (có giảm giá hoặc phí ship). Bằng nhau
+    // thì chỉ là hai số trùng nhau bắt khách đọc. Món giá tuỳ chỉnh vẫn ẩn cả phần chi tiết như cũ.
+    const showMoneyBreakdown =
+        !money.hasCustomPriceItems &&
+        (money.discount > 0 || money.deliveryFee > 0 || money.subtotalBeforeDiscount !== money.grandTotal)
+    // Chỉ thêm cột giá gốc khi có món đang được giảm; không thì cột trống vẫn chiếm pl-8.
+    const hasStruckPrices = items.some((item) => item.originalUnitPrice != null)
+
+    // Không ai cuộn màn hình phụ, nên danh sách món dài bị cắt ngang ở đáy thẻ trông như lỗi.
+    // Lớp mờ ở đáy báo cho khách biết còn món bên dưới; tắt khi không còn gì để xem.
+    const itemsScrollRef = useRef<HTMLDivElement>(null)
+    const [hasMoreItemsBelow, setHasMoreItemsBelow] = useState(false)
+    const updateItemsScrollHint = useCallback(() => {
+        const el = itemsScrollRef.current
+        setHasMoreItemsBelow(el ? hasMoreBelow(el.scrollTop, el.clientHeight, el.scrollHeight) : false)
+    }, [])
+    useEffect(() => {
+        updateItemsScrollHint()
+        const el = itemsScrollRef.current
+        if (!el) return
+        // Khung đổi cỡ (xoay màn, thẻ bên phải đổi chiều cao) cũng làm thay đổi phần bị khuất.
+        const observer = new ResizeObserver(updateItemsScrollHint)
+        observer.observe(el)
+        return () => observer.disconnect()
+    }, [items, updateItemsScrollHint])
 
     const paymentMethod = paymentData?.paymentMethod || updateDraft?.paymentMethod || null
     const [isExpired, setIsExpired] = useState<boolean>(false)
@@ -327,7 +366,7 @@ export default function CustomerDisplayPage() {
             // cao mà là chữ RỘNG HƠN hộp chứa nó rồi ngắt dòng (đồng hồ đếm ngược, dòng tổng
             // tiền). Cộng dồn line-height khai báo không nhìn thấy việc ngắt dòng. Trước khi
             // đổi cỡ chữ ở cột này, hãy tính cả BỀ NGANG: cột phải chỉ có 328px.
-            <div className="flex flex-col gap-4 h-full min-h-0">
+            <div className={`flex flex-col gap-4 h-full min-h-0 ${alignCashRows ? 'landscape:contents' : ''}`}>
                 {/* QR Code Section - Only show if QR exists */}
                 {shouldShowQrCard && (
                     // Thẻ QR chỉ co giãn khi THỰC SỰ có mã (flex-1); ở bước cập nhật đơn
@@ -395,10 +434,15 @@ export default function CustomerDisplayPage() {
 
                 {/* Order Summary - Always show; shrink-0 vì đây là phần bắt buộc phải luôn
                     trọn vẹn, phần co giãn là thẻ QR ở trên */}
-                <div className="overflow-hidden shrink-0 bg-white rounded-xl border border-gray-200">
-                    <div className="p-3 bg-gray-50">
+                <div className="flex overflow-hidden flex-col shrink-0 bg-white rounded-xl border border-gray-200 landscape:col-start-3 landscape:row-start-1">
+                    {/* Khi dùng chung hàng lưới với thẻ khách hàng (alignCashRows), thẻ giãn cao bằng
+                        thẻ đó để hàng trên cân hai bên, còn nội dung giữ ở mép trên (phần thân không
+                        flex-1/justify-center) nên chỗ thừa nằm dưới con số, không bao quanh nó.
+                        Nền trắng như mọi thẻ khác trên màn này; padding p-3 dùng chung với thẻ tiền
+                        mặt để nhãn hai thẻ thẳng một mép trái. */}
+                    <div className="p-3">
                         <div className="space-y-2 text-xl tabular-nums">
-                            {!money.hasCustomPriceItems && (
+                            {showMoneyBreakdown && (
                             <>
                             {/* Subtotal */}
                             <div className="flex justify-between items-center">
@@ -409,16 +453,16 @@ export default function CustomerDisplayPage() {
                                 <span className="font-bold whitespace-nowrap text-muted-foreground">{formatCurrency(money.subtotalBeforeDiscount)}</span>
                             </div>
 
-                            {/* Gộp khuyến mãi + voucher + điểm tích lũy. Ba dòng riêng ở thang
-                                chữ mới chiếm đúng phần chiều cao mà ảnh QR cần để không tụt
-                                xuống dưới sàn 180px. Chi tiết từng loại vẫn còn ở màn thu ngân
-                                và trên hóa đơn in. */}
-                            {money.discount > 0 && (
-                                <div className="flex justify-between items-center">
-                                    <span className="whitespace-nowrap text-primary">{t('order.discount')}</span>
-                                    <span className="font-medium whitespace-nowrap text-primary">-{formatCurrency(money.discount)}</span>
+                            {/* Giảm giá theo từng loại, cùng nhãn với màn thu ngân. Chỉ gộp thành một
+                                dòng "Giảm giá" khi có thẻ QR và từ hai loại trở lên: ba dòng riêng ở
+                                thang chữ này ăn đúng phần chiều cao mà ảnh QR cần để không tụt xuống
+                                dưới sàn 180px (xem `pickDiscountRows`). */}
+                            {pickDiscountRows(money.discountLines, shouldShowQrCard).map((row) => (
+                                <div key={row.kind} className="flex justify-between items-center">
+                                    <span className="whitespace-nowrap text-primary">{t(DISCOUNT_LABEL_KEYS[row.kind])}</span>
+                                    <span className="font-medium whitespace-nowrap text-primary">-{formatCurrency(row.amount)}</span>
                                 </div>
-                            )}
+                            ))}
 
                             {/* Delivery Fee */}
                             {money.deliveryFee > 0 && (
@@ -433,7 +477,7 @@ export default function CustomerDisplayPage() {
                             </>
                             )}
 
-                            <div className="pt-3 border-t border-gray-200">
+                            <div className={showMoneyBreakdown ? 'pt-3 border-t border-gray-200' : ''}>
                                 {/* Dòng này KHÔNG được phép xuống dòng. Bề ngang dùng được trong thẻ
                                     tổng tiền ở 1024x600 ngang là 310px (cột phải 328 - border 2 - p-2 16).
                                     Ở cỡ 48px, "1,170,000 đ" đo ~277px; cộng nhãn 24px ~114px là 391px —
@@ -454,9 +498,46 @@ export default function CustomerDisplayPage() {
                                     </span>
                                 </div>
                             </div>
+
                         </div>
                     </div>
                 </div>
+
+                {/* Tiền mặt (TRE-479): thẻ RIÊNG dưới thẻ tổng tiền. Gộp chung thì "Tiền thừa" và
+                    "Tổng tiền" cùng là số cam cỡ lớn, khách không biết số nào là số phải trả. Chỉ
+                    "Tổng tiền" dùng chữ cam; "Tiền thừa" nổi nhờ ô nền cam nhạt với số màu đen.
+                    Chỉ có khi trả tiền mặt, lúc đó không có thẻ QR, nên thêm chiều cao ở đây không
+                    đẩy ảnh QR xuống dưới sàn 180px đã nói ở trên. Ở hướng ngang thẻ nằm cùng hàng
+                    lưới với thẻ danh sách món (xem `alignCashRows`): thẳng mép trên với thẻ đó nhưng
+                    cao theo nội dung (self-start), không giãn theo danh sách món dài.
+                    Tiền thừa xếp nhãn trên, số dưới, nên số được dùng gần hết bề ngang ô.
+                    BỀ NGANG ở 1024x600 ngang: cột 328 - border 2 - p-3 24 - border ô 2 - px-3 24 = 276px.
+                    "1,170,000 đ" ở 36px ~238px, vừa. Hướng dọc rộng hơn nhiều nên nâng lên 48px.
+                    Vẫn whitespace-nowrap như dòng tổng tiền. */}
+                {cash && (
+                    <div data-testid="cash-tendered-card" className="flex flex-col p-3 bg-white rounded-xl border border-gray-200 shrink-0 landscape:col-start-3 landscape:row-start-2 landscape:self-start">
+                        <div className="flex gap-2 items-center mb-3 shrink-0">
+                            <div className="p-1.5 rounded-lg bg-primary/10">
+                                <Banknote className="w-5 h-5 text-primary" />
+                            </div>
+                            <h2 className="text-sm font-semibold tracking-wide uppercase whitespace-nowrap text-muted-foreground">{t('paymentMethod.cash')}</h2>
+                        </div>
+                        <div className="flex flex-col gap-3 tabular-nums">
+                            <div className="flex justify-between items-center">
+                                <span className="text-lg portrait:text-xl whitespace-nowrap text-muted-foreground">{t('paymentMethod.cashReceivedOnDisplay')}</span>
+                                <span className="text-xl portrait:text-2xl font-semibold whitespace-nowrap text-gray-900">{formatCurrency(cash.received)}</span>
+                            </div>
+                            <div className={`flex flex-col gap-1 items-center px-3 py-3 text-center rounded-lg border ${cash.shortage > 0 ? 'bg-red-50 border-red-100 text-destructive' : 'bg-orange-50 border-orange-200'}`}>
+                                <span className={`text-base portrait:text-lg font-semibold whitespace-nowrap ${cash.shortage > 0 ? '' : 'text-orange-800'}`}>
+                                    {cash.shortage > 0 ? t('paymentMethod.cashShortage') : t('paymentMethod.cashChange')}
+                                </span>
+                                <span className={`text-4xl portrait:text-5xl font-bold whitespace-nowrap ${cash.shortage > 0 ? '' : 'text-gray-900'}`}>
+                                    {formatCurrency(cash.shortage > 0 ? cash.shortage : cash.change)}
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                )}
             </div>
         )
     }
@@ -502,12 +583,15 @@ export default function CustomerDisplayPage() {
                     hay gặp là 1024×600 ngang và 800×1280 dọc. Dọc thì xếp một cột và ghim khối
                     QR + tổng tiền ở hàng cuối (`auto`), để danh sách món co lại chứ không đẩy
                     chúng ra khỏi khung hình. */}
-                <div className="grid flex-1 gap-2 min-h-0 grid-rows-[minmax(0,1fr)_auto] landscape:grid-rows-1 landscape:grid-cols-3">
+                {/* alignCashRows: hàng 2 là `minmax(0,auto)` chứ không phải `1fr`, để thẻ món vẫn cao
+                    theo nội dung (xem ghi chú "KHÔNG dùng flex-1" bên dưới) nhưng bị kẹp và cuộn
+                    bên trong khi đơn dài; hàng `1fr` cuối nuốt phần thừa của khung hình. */}
+                <div className={`grid flex-1 gap-2 min-h-0 grid-rows-[minmax(0,1fr)_auto] landscape:grid-cols-3 ${alignCashRows ? 'landscape:grid-rows-[auto_minmax(0,auto)_1fr]' : 'landscape:grid-rows-1'}`}>
                     {/* Left: Order Details */}
-                    <div className="flex flex-col gap-2 min-h-0 landscape:col-span-2">
+                    <div className={`flex flex-col gap-2 min-h-0 landscape:col-span-2 ${alignCashRows ? 'landscape:contents' : ''}`}>
                         {/* Customer Information Card - Only show if customer info exists */}
                         {(customer.name || customer.phone || customer.type || customer.tableName || customer.note) && (
-                            <div className="p-4 bg-white rounded-xl border border-gray-200 shrink-0">
+                            <div className="p-4 bg-white rounded-xl border border-gray-200 shrink-0 landscape:col-span-2 landscape:row-start-1">
                                 <div className="flex gap-2 items-center mb-4">
                                     <div className="p-1.5 rounded-lg bg-primary/10">
                                         <User className="w-5 h-5 text-primary" />
@@ -607,13 +691,13 @@ export default function CustomerDisplayPage() {
                             gần như rỗng. Mặc định `flex: 0 1 auto` + `min-h-0` cho nó co lại khi
                             đơn dài (vùng cuộn bên trong lúc đó mới có chiều cao xác định), còn khi
                             đơn ngắn thì chỗ thừa rơi ra ngoài thẻ chứ không nằm trong nó. */}
-                        <div className="flex overflow-hidden flex-col min-h-0 bg-white rounded-xl border border-gray-200">
+                        <div className="flex overflow-hidden relative flex-col min-h-0 bg-white rounded-xl border border-gray-200 landscape:col-span-2 landscape:row-start-2">
                             <div className="px-4 py-3 border-b border-gray-200 shrink-0 bg-primary/10">
                                 <h2 className="text-sm font-semibold tracking-wide uppercase text-muted-foreground">{t("order.orderItems")}</h2>
                             </div>
 
                             {/* Compact Items Display */}
-                            <div className="overflow-y-auto flex-1 min-h-0">
+                            <div ref={itemsScrollRef} onScroll={updateItemsScrollHint} className="overflow-y-auto flex-1 min-h-0">
                                 {/* h-full: vùng cuộn đã bị khung hình giới hạn chiều cao, nên
                                     trạng thái rỗng lấp đầy đúng khung của nó thay vì tự đặt một
                                     chiều cao theo viewport (min-h-[40vh] cũ) — cái đó ép ra thanh
@@ -645,30 +729,44 @@ export default function CustomerDisplayPage() {
                                                             để co đúng bằng nội dung rộng nhất của cột. */}
                                                         <td className="py-3 w-full align-middle">
                                                             <div className="flex flex-col gap-1.5 min-w-0">
-                                                                <div className="w-full text-xl font-semibold leading-tight truncate">
+                                                                <div className="w-full text-lg font-semibold leading-tight truncate">
                                                                     {item.name}
                                                                 </div>
                                                                 {item.note && (
-                                                                    <div className="text-base leading-tight text-muted-foreground">
+                                                                    <div className="text-sm leading-tight text-muted-foreground">
                                                                         {item.note}
                                                                     </div>
                                                                 )}
                                                             </div>
                                                         </td>
 
-                                                        <td className="py-3 pl-8 w-px align-middle whitespace-nowrap">
-                                                            <Badge variant='outline' className='justify-center w-full text-base tabular-nums border-muted-foreground/50 text-muted-foreground'>
+                                                        {/* Giá gốc gạch ngang ở CỘT RIÊNG chứ không nhét cạnh badge: bảng chia bề
+                                                            rộng cột cho mọi hàng, nên badge đơn giá vẫn thẳng cột và bằng nhau
+                                                            dù chỉ vài món được giảm. */}
+                                                        {hasStruckPrices && (
+                                                            <td className="py-3 pl-8 w-px text-right align-middle whitespace-nowrap">
+                                                                {item.originalUnitPrice != null && (
+                                                                    <span className="text-sm tabular-nums line-through text-muted-foreground">
+                                                                        {formatCurrency(item.originalUnitPrice)}
+                                                                    </span>
+                                                                )}
+                                                            </td>
+                                                        )}
+
+                                                        <td className={`py-3 w-px align-middle whitespace-nowrap ${hasStruckPrices ? 'pl-2' : 'pl-8'}`}>
+                                                            <Badge variant='outline' className='justify-center w-full text-sm tabular-nums border-muted-foreground/50 text-muted-foreground'>
                                                                 {formatCurrency(item.unitPrice)}
                                                             </Badge>
                                                         </td>
 
                                                         <td className="py-3 pl-8 w-px align-middle whitespace-nowrap">
-                                                            <Badge className='justify-center w-full text-base'>
+                                                            {/* Nền nhạt thay vì nền cam đặc: màu cam đậm dành cho "Tổng tiền". */}
+                                                            <Badge className='justify-center w-full text-sm border-transparent shadow-none bg-primary/10 text-primary hover:bg-primary/10'>
                                                                 x{item.quantity}
                                                             </Badge>
                                                         </td>
 
-                                                        <td className="py-3 pl-8 w-px text-xl font-semibold tabular-nums text-right align-middle whitespace-nowrap text-primary">
+                                                        <td className="py-3 pl-8 w-px text-lg font-semibold tabular-nums text-right align-middle whitespace-nowrap text-gray-900">
                                                             {formatCurrency(item.lineTotal)}
                                                         </td>
                                                     </tr>
@@ -678,6 +776,16 @@ export default function CustomerDisplayPage() {
                                     )}
                                 </div>
                             </div>
+
+                            {/* Lớp mờ báo còn món bên dưới (xem `hasMoreItemsBelow`). Nằm đè lên đáy vùng
+                                cuộn, không nhận chạm, nên không che mất thao tác cuộn nếu có. */}
+                            {hasMoreItemsBelow && (
+                                <div
+                                    aria-hidden="true"
+                                    data-testid="items-more-below"
+                                    className="absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-white to-transparent pointer-events-none"
+                                />
+                            )}
                         </div>
                     </div>
 
@@ -690,7 +798,7 @@ export default function CustomerDisplayPage() {
                           thuật toán chia track mới kẹp được hàng dưới thay vì để nó tràn khung hình.
                         `flex flex-col` chỉ để `h-full` bên trong renderPaymentSummary có chỗ bám —
                         thừa nhưng vô hại. (TRE-476: comment cũ ghi sai lý do) */}
-                    <div className="flex flex-col min-h-0 landscape:col-span-1">
+                    <div className={`flex flex-col min-h-0 landscape:col-span-1 ${alignCashRows ? 'landscape:contents' : ''}`}>
                         {renderPaymentSummary()}
                     </div>
                 </div>

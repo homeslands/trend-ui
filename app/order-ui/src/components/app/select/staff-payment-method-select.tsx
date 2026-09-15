@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { CircleAlert } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
@@ -17,6 +18,11 @@ interface PaymentMethodSelectProps {
   total?: number
   onSubmit?: (paymentMethod: PaymentMethod, transactionId?: string, qrToken?: string) => void
   initialQrToken?: string
+  /**
+   * Nội dung cột phải cho phương thức đang chọn (vd. ô tiền khách đưa khi trả tiền mặt).
+   * Được ưu tiên hơn mã QR: `qrCode` có thể vẫn còn từ lần tạo QR trước dù đã đổi phương thức.
+   */
+  sidePanel?: ReactNode
 }
 
 export default function StaffPaymentMethodSelect({
@@ -29,8 +35,10 @@ export default function StaffPaymentMethodSelect({
   total,
   onSubmit,
   initialQrToken,
+  sidePanel,
 }: PaymentMethodSelectProps) {
   const { t } = useTranslation('menu')
+  const hasSideColumn = !!sidePanel || !!qrCode
 
   return (
     <div className="flex flex-col gap-2 mt-6 w-full rounded-md border bg-background">
@@ -41,7 +49,7 @@ export default function StaffPaymentMethodSelect({
         </span>
       </div>
       <div
-        className={`grid ${qrCode ? 'grid-cols-1 lg:grid-cols-2' : 'grid-cols-1'}`}
+        className={`grid ${hasSideColumn ? 'grid-cols-1 lg:grid-cols-2' : 'grid-cols-1'}`}
       >
         <div className="flex flex-col col-span-1">
           <div className="p-4">
@@ -59,24 +67,30 @@ export default function StaffPaymentMethodSelect({
             {t('paymentMethod.bankTransferProcessing')}
           </div>
         </div>
-        {qrCode && paymentMethod[0] === PaymentMethod.BANK_TRANSFER && (
-          <div className="col-span-1 pb-4">
-            <div className="flex flex-col justify-center items-center">
-              <img src={qrCode} alt="QR Code" className="w-2/5" />
-              <div className="flex flex-col gap-2 justify-center items-center">
-                <div className="text-sm">
-                  {t('paymentMethod.total')}
-                  <span className="text-lg font-bold">
-                    {formatCurrency(total || 0)}
-                  </span>
-                </div>
-                <div className="flex gap-1 items-center px-4 text-xs text-muted-foreground">
-                  <CircleAlert size={12} className="text-blue-500" />
-                  {t('paymentMethod.paymentNote')}
+        {sidePanel ? (
+          <div className="col-span-1 p-4 border-t lg:border-t-0 lg:border-l">
+            {sidePanel}
+          </div>
+        ) : (
+          qrCode && paymentMethod[0] === PaymentMethod.BANK_TRANSFER && (
+            <div className="col-span-1 pb-4">
+              <div className="flex flex-col justify-center items-center">
+                <img src={qrCode} alt="QR Code" className="w-2/5" />
+                <div className="flex flex-col gap-2 justify-center items-center">
+                  <div className="text-sm">
+                    {t('paymentMethod.total')}
+                    <span className="text-lg font-bold">
+                      {formatCurrency(total || 0)}
+                    </span>
+                  </div>
+                  <div className="flex gap-1 items-center px-4 text-xs text-muted-foreground">
+                    <CircleAlert size={12} className="text-blue-500" />
+                    {t('paymentMethod.paymentNote')}
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
+          )
         )}
       </div>
     </div>

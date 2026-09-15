@@ -71,13 +71,14 @@ const discountedOrder = {
   payment: { amount: 100000, qrCode: 'qr-order-x' },
 } as unknown as IOrder
 
-function renderWithOrder(order: IOrder) {
+function renderWithOrder(order: IOrder, paymentMethod: PaymentMethod = PaymentMethod.BANK_TRANSFER) {
+  const isBankTransfer = paymentMethod === PaymentMethod.BANK_TRANSFER
   useOrderFlowStore.setState({
     currentStep: OrderFlowStep.PAYMENT,
     paymentData: {
       orderSlug: 'order-x',
-      paymentMethod: PaymentMethod.BANK_TRANSFER,
-      qrCode: 'qr-order-x',
+      paymentMethod,
+      qrCode: isBankTransfer ? 'qr-order-x' : '',
       paymentSlug: 'payment-order-x',
       isQrValid: true,
       orderData: order,
@@ -137,5 +138,55 @@ describe('CustomerDisplayPage - gộp dòng giảm giá', () => {
     expect(screen.queryByText('-54,000 đ')).not.toBeInTheDocument()
     // ...và tổng phải trả thì có: 61.000 + 15.000.
     expect(screen.getByText('76,000 đ')).toBeInTheDocument()
+  })
+
+  it('có thẻ QR nhưng chỉ có khuyến mãi thì ghi đúng "Giảm giá khuyến mãi" như màn thu ngân', () => {
+    const promotionOnly = {
+      ...discountedOrder,
+      voucher: null,
+      accumulatedPointsToUse: 0,
+      subtotal: 90000,
+      payment: { amount: 90000, qrCode: 'qr-order-x' },
+    } as unknown as IOrder
+
+    renderWithOrder(promotionOnly)
+
+    expect(screen.getByText('order.promotionDiscount')).toBeInTheDocument()
+    expect(screen.getByText('-10,000 đ')).toBeInTheDocument()
+    expect(screen.queryByText('order.discount')).not.toBeInTheDocument()
+  })
+})
+
+describe('CustomerDisplayPage - tách dòng giảm giá khi không có thẻ QR', () => {
+  beforeEach(() => {
+    useOrderFlowStore.getState().clearAllData()
+  })
+
+  it('trả tiền mặt thì hiện từng loại với nhãn của màn thu ngân', () => {
+    renderWithOrder(discountedOrder, PaymentMethod.CASH)
+
+    expect(screen.getByText('order.promotionDiscount')).toBeInTheDocument()
+    expect(screen.getByText('-10,000 đ')).toBeInTheDocument()
+    expect(screen.getByText('order.voucher')).toBeInTheDocument()
+    expect(screen.getByText('-9,000 đ')).toBeInTheDocument()
+    expect(screen.getByText('order.loyaltyPoint')).toBeInTheDocument()
+    expect(screen.getByText('-20,000 đ')).toBeInTheDocument()
+    expect(screen.queryByText('order.discount')).not.toBeInTheDocument()
+  })
+})
+
+describe('CustomerDisplayPage - giá gốc của món', () => {
+  beforeEach(() => {
+    useOrderFlowStore.getState().clearAllData()
+  })
+
+  it('món có khuyến mãi hiện giá gốc gạch ngang cạnh giá sau khuyến mãi', () => {
+    renderWithOrder(discountedOrder, PaymentMethod.CASH)
+
+    // 90,000 đ vừa là đơn giá vừa là thành tiền (số lượng 1).
+    expect(screen.getAllByText('90,000 đ').length).toBeGreaterThanOrEqual(1)
+    // 100,000 đ vừa là "Tổng tiền hàng" vừa là giá gốc của món; chỉ bản giá gốc bị gạch.
+    const struck = screen.getAllByText('100,000 đ').filter((el) => el.classList.contains('line-through'))
+    expect(struck).toHaveLength(1)
   })
 })
