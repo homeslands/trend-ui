@@ -74,7 +74,7 @@ describe('usePointQrOrderPolling', () => {
   })
 
   it.each([403, 404])(
-    'không đọc được đơn (lỗi %i khi GET) → unconfirmed ngay, không chờ hết 30s',
+    'không đọc được đơn (lỗi %i khi GET) → unreadable ngay, không chờ hết 30s',
     async (status) => {
       mockGetOrderBySlug.mockRejectedValue(axiosError(status))
 
@@ -82,7 +82,7 @@ describe('usePointQrOrderPolling', () => {
         wrapper: createWrapper(),
       })
 
-      await waitFor(() => expect(result.current.outcome).toBe('unconfirmed'))
+      await waitFor(() => expect(result.current.outcome).toBe('unreadable'))
     },
   )
 
@@ -96,7 +96,7 @@ describe('usePointQrOrderPolling', () => {
       wrapper: createWrapper(),
     })
 
-    // Lần gọi đầu tiên lỗi 500: không phải 403/404 nên KHÔNG được kết luận unconfirmed.
+    // Lần gọi đầu tiên lỗi 500: không phải 403/404 nên KHÔNG được kết luận unreadable/timeout.
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0)
     })
@@ -112,7 +112,7 @@ describe('usePointQrOrderPolling', () => {
     expect(mockGetOrderBySlug.mock.calls.length).toBeGreaterThanOrEqual(2)
   })
 
-  it('lỗi 500 liên tục, không tự nhận unconfirmed cho tới khi hết 30s', async () => {
+  it('lỗi 500 liên tục, không tự nhận timeout cho tới khi hết 30s', async () => {
     vi.useFakeTimers()
     mockGetOrderBySlug.mockRejectedValue(axiosError(500))
 
@@ -130,10 +130,10 @@ describe('usePointQrOrderPolling', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(POINT_QR_ORDER_POLLING_INTERVAL_MS)
     })
-    expect(result.current.outcome).toBe('unconfirmed')
+    expect(result.current.outcome).toBe('timeout')
   })
 
-  it('đơn còn pending quá 30s → unconfirmed dù chưa từng lỗi', async () => {
+  it('đơn còn pending quá 30s → timeout dù chưa từng lỗi', async () => {
     vi.useFakeTimers()
     mockGetOrderBySlug.mockResolvedValue(orderResponse(OrderStatus.PENDING))
 
@@ -145,7 +145,7 @@ describe('usePointQrOrderPolling', () => {
       await vi.advanceTimersByTimeAsync(POINT_QR_ORDER_POLLING_TIMEOUT_MS)
     })
 
-    expect(result.current.outcome).toBe('unconfirmed')
+    expect(result.current.outcome).toBe('timeout')
   })
 
   it('sau khi hết 30s thì ngừng gọi API tiếp (enabled: active && !isTimedOut)', async () => {
@@ -159,7 +159,7 @@ describe('usePointQrOrderPolling', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(POINT_QR_ORDER_POLLING_TIMEOUT_MS)
     })
-    expect(result.current.outcome).toBe('unconfirmed')
+    expect(result.current.outcome).toBe('timeout')
     const callsAtTimeout = mockGetOrderBySlug.mock.calls.length
 
     await act(async () => {
@@ -209,7 +209,7 @@ describe('usePointQrOrderPolling', () => {
     expect(mockGetOrderBySlug.mock.calls.length).toBe(callsAfterPaid)
   })
 
-  it('bật lại (active đổi từ false sang true) thì reset mốc timeout, không unconfirmed ngay', async () => {
+  it('bật lại (active đổi từ false sang true) thì reset mốc timeout, không timeout ngay', async () => {
     vi.useFakeTimers()
     mockGetOrderBySlug.mockResolvedValue(orderResponse(OrderStatus.PENDING))
 

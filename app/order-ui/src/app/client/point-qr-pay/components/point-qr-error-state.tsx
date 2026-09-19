@@ -10,9 +10,15 @@ interface PointQrErrorStateProps {
   /** Key dịch đầy đủ (vd `pointQrPay.customerOnly`) khi lỗi không đến từ BE. */
   messageKey?: string
   onRescan?: () => void
+  onViewCoinHistory?: () => void
 }
 
-export default function PointQrErrorState({ errorCode, messageKey, onRescan }: PointQrErrorStateProps) {
+export default function PointQrErrorState({
+  errorCode,
+  messageKey,
+  onRescan,
+  onViewCoinHistory,
+}: PointQrErrorStateProps) {
   const { t } = useTranslation(['pointQrPay', 'toast'])
   const toastKey = getErrorMessageKey(errorCode)
   const message = toastKey
@@ -25,7 +31,12 @@ export default function PointQrErrorState({ errorCode, messageKey, onRescan }: P
     <div data-testid="point-qr-error" className="flex flex-col gap-4 items-center p-6 text-center rounded-xl border bg-background">
       <AlertCircle className="w-12 h-12 text-destructive" />
       <p className="font-medium">{message}</p>
-      {onRescan && <Button onClick={onRescan}>{t('pointQrPay.rescan')}</Button>}
+      {onViewCoinHistory && <Button onClick={onViewCoinHistory}>{t('pointQrPay.viewCoinHistory')}</Button>}
+      {onRescan && (
+        <Button variant={onViewCoinHistory ? 'outline' : 'default'} onClick={onRescan}>
+          {t('pointQrPay.rescan')}
+        </Button>
+      )}
     </div>
   )
 }

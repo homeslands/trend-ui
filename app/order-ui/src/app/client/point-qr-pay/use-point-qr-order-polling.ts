@@ -3,10 +3,15 @@ import { useQuery } from '@tanstack/react-query'
 
 import { getOrderBySlug } from '@/api'
 import { POINT_QR_ORDER_POLLING_INTERVAL_MS, POINT_QR_ORDER_POLLING_TIMEOUT_MS } from '@/constants'
-import { OrderStatus } from '@/types'
+import { IOrder, OrderStatus } from '@/types'
 import { getHttpStatus } from '@/utils'
 
-export type PointQrPollingOutcome = 'waiting' | 'paid' | 'unconfirmed'
+/**
+ * - `paid`: đọc được đơn và đơn đã PAID (kèm `order` để biết chủ đơn là ai).
+ * - `unreadable`: BE từ chối đọc đơn (403/404) — người trả hộ không phải chủ đơn.
+ * - `timeout`: quá thời gian mà đơn chưa lên PAID.
+ */
+export type PointQrPollingOutcome = 'waiting' | 'paid' | 'unreadable' | 'timeout'
 
 /** Người trả hộ không phải chủ đơn: BE chặn GET /orders/{slug} bằng 403/404. */
 const UNREADABLE_ORDER_STATUSES = [403, 404]
@@ -14,16 +19,15 @@ const UNREADABLE_ORDER_STATUSES = [403, 404]
 /**
  * Chờ đơn lên PAID sau khi khách trả QR xu (BE chuyển trạng thái qua job, trễ vài giây).
  *
- * `unconfirmed` khi quá thời gian HOẶC BE từ chối đọc đơn (403/404 — người trả hộ không
- * phải chủ đơn). Lỗi khác (mạng chập chờn, 5xx tạm thời...) KHÔNG dừng theo dõi: giữ
+ * Lỗi khác ngoài 403/404 (mạng chập chờn, 5xx tạm thời...) KHÔNG dừng theo dõi: giữ
  * `waiting` để `refetchInterval` poll tiếp tới khi có kết quả hoặc hết 30s — dừng ngay ở
- * lỗi bất kỳ từng khiến một lần 500 thoáng qua bị báo `unconfirmed` oan trong khi khoản xu
+ * lỗi bất kỳ từng khiến một lần 500 thoáng qua bị báo `timeout` oan trong khi khoản xu
  * đã trừ và đơn có thể đã PAID ngay sau đó.
  */
 export function usePointQrOrderPolling(
   orderSlug: string,
   enabled: boolean,
-): { outcome: PointQrPollingOutcome } {
+): { outcome: PointQrPollingOutcome; order?: IOrder } {
   const active = enabled && !!orderSlug
   const [isTimedOut, setIsTimedOut] = useState(false)
 
@@ -45,10 +49,12 @@ export function usePointQrOrderPolling(
   })
 
   if (!active) return { outcome: 'waiting' }
-  if (query.data?.result?.status === OrderStatus.PAID) return { outcome: 'paid' }
+  const order = query.data?.result
+  if (order?.status === OrderStatus.PAID) return { outcome: 'paid', order }
   const httpStatus = query.isError ? getHttpStatus(query.error) : undefined
-  if (isTimedOut || (httpStatus != null && UNREADABLE_ORDER_STATUSES.includes(httpStatus))) {
-    return { outcome: 'unconfirmed' }
+  if (httpStatus != null && UNREADABLE_ORDER_STATUSES.includes(httpStatus)) {
+    return { outcome: 'unreadable' }
   }
+  if (isTimedOut) return { outcome: 'timeout' }
   return { outcome: 'waiting' }
 }

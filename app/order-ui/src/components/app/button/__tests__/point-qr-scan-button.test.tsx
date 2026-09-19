@@ -13,11 +13,16 @@ vi.mock('react-i18next', () => ({
 
 const scanner = vi.hoisted(() => ({ onScanned: undefined as undefined | ((raw: string) => unknown) }))
 
-vi.mock('@/components/app/dialog', () => ({
-  VoucherQrScannerDialog: ({ isOpen, onScanned }: { isOpen: boolean; onScanned: (raw: string) => unknown }) => {
+// Giữ PointQrScannerDialog thật (nơi kiểm tra/điều hướng QR), chỉ thay camera bên dưới.
+vi.mock('@/components/app/dialog/voucher-qr-scanner-dialog', () => ({
+  default: ({ isOpen, onScanned }: { isOpen: boolean; onScanned: (raw: string) => unknown }) => {
     scanner.onScanned = onScanned
     return isOpen ? <div data-testid="scanner" /> : null
   },
+}))
+
+vi.mock('@/components/app/dialog', async () => ({
+  PointQrScannerDialog: (await import('@/components/app/dialog/point-qr-scanner-dialog')).default,
 }))
 
 const { default: PointQrScanButton } = await import('../point-qr-scan-button')
@@ -31,7 +36,7 @@ function renderButton() {
   render(
     <MemoryRouter initialEntries={['/']}>
       <Routes>
-        <Route path="/" element={<PointQrScanButton variant="full" />} />
+        <Route path="/" element={<PointQrScanButton />} />
         <Route path="/point-qr-pay" element={<LocationProbe />} />
       </Routes>
     </MemoryRouter>,

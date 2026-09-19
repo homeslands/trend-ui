@@ -220,4 +220,5 @@ export { default as ChangePhoneConfirmDialog } from './change-phone-confirm-dial
 
 export { default as VoucherQrScannerDialog } from './voucher-qr-scanner-dialog'
 export { default as VoucherHardwareScannerDialog } from './voucher-hardware-scanner-dialog'
+export { default as PointQrScannerDialog } from './point-qr-scanner-dialog'
 export type { ScanRejection } from './voucher-qr-scanner-dialog'

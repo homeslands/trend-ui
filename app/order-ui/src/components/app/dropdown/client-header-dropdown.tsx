@@ -1,5 +1,6 @@
+import { useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
-import { Archive, Inbox, User } from 'lucide-react'
+import { Archive, Inbox, ScanLine, User } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import {
@@ -13,16 +14,24 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui'
 import { ProfileAvatar } from '@/components/app/avatar'
-import { LogoutDialog, UseGiftCardDialog } from '@/components/app/dialog'
-import { ROUTE } from '@/constants'
-import { useAuthStore } from '@/stores'
+import {
+  LogoutDialog,
+  PointQrScannerDialog,
+  UseGiftCardDialog,
+} from '@/components/app/dialog'
+import { Role, ROUTE } from '@/constants'
+import { useAuthStore, useUserStore } from '@/stores'
 import { useIsMobile } from '@/hooks'
 
 export default function ClientHeaderDropdown() {
-  const { t } = useTranslation(['sidebar'])
+  const { t } = useTranslation(['sidebar', 'pointQrPay'])
   const { isAuthenticated } = useAuthStore()
+  const isCustomer = useUserStore(
+    (state) => state.userInfo?.role?.name === Role.CUSTOMER,
+  )
   const navigate = useNavigate()
   const isMobile = useIsMobile()
+  const [isPointQrScannerOpen, setIsPointQrScannerOpen] = useState(false)
   if (!isAuthenticated())
     return (
       <Button
@@ -35,65 +44,86 @@ export default function ClientHeaderDropdown() {
       </Button>
     )
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="secondary" size="icon" className="rounded-full">
-          <ProfileAvatar />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent className="w-56">
-        <DropdownMenuLabel>
-          <span>{t('header.myProfile')}</span>
-        </DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuGroup>
-          <DropdownMenuItem className="px-0 h-9">
-            <NavLink
-              to={isMobile ? ROUTE.CLIENT_PROFILE : ROUTE.CLIENT_PROFILE_INFO}
-              className="flex justify-start w-full h-9"
-            >
-              <Button
-                variant="ghost"
-                className="flex gap-1 justify-start w-full text-sm"
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="secondary" size="icon" className="rounded-full">
+            <ProfileAvatar />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent className="w-56">
+          <DropdownMenuLabel>
+            <span>{t('header.myProfile')}</span>
+          </DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
+            <DropdownMenuItem className="px-0 h-9">
+              <NavLink
+                to={isMobile ? ROUTE.CLIENT_PROFILE : ROUTE.CLIENT_PROFILE_INFO}
+                className="flex justify-start w-full h-9"
               >
-                <User className="icon" />
-                {t('header.profile')}
-              </Button>
-            </NavLink>
-          </DropdownMenuItem>
-          <DropdownMenuItem className="px-0 h-9">
-            <NavLink
-              to={ROUTE.CLIENT_PROFILE_HISTORY}
-              className="flex justify-start w-full h-9"
-            >
-              <Button
-                variant="ghost"
-                className="flex gap-1 justify-start w-full text-sm"
+                <Button
+                  variant="ghost"
+                  className="flex gap-1 justify-start w-full text-sm"
+                >
+                  <User className="icon" />
+                  {t('header.profile')}
+                </Button>
+              </NavLink>
+            </DropdownMenuItem>
+            <DropdownMenuItem className="px-0 h-9">
+              <NavLink
+                to={ROUTE.CLIENT_PROFILE_HISTORY}
+                className="flex justify-start w-full h-9"
               >
-                <Inbox className="icon" />
-                {t('header.myOrders')}
-              </Button>
-            </NavLink>
-          </DropdownMenuItem>
-          <DropdownMenuItem className="px-0 h-9">
-            <NavLink
-              to={ROUTE.CLIENT_PROFILE_GIFT_CARD}
-              className="flex justify-start w-full h-9"
-            >
-              <Button
-                variant="ghost"
-                className="flex gap-1 justify-start w-full text-sm"
+                <Button
+                  variant="ghost"
+                  className="flex gap-1 justify-start w-full text-sm"
+                >
+                  <Inbox className="icon" />
+                  {t('header.myOrders')}
+                </Button>
+              </NavLink>
+            </DropdownMenuItem>
+            {isCustomer && (
+              // Dialog quét đặt ngoài DropdownMenu vì menu unmount content ngay khi chọn mục
+              <DropdownMenuItem
+                className="px-0 h-9"
+                onSelect={() => setIsPointQrScannerOpen(true)}
               >
-                <Archive className="icon" />
-                {t('header.listGiftCard')}
-              </Button>
-            </NavLink>
-          </DropdownMenuItem>
-        </DropdownMenuGroup>
-        <UseGiftCardDialog />
-        <DropdownMenuSeparator />
-        <LogoutDialog />
-      </DropdownMenuContent>
-    </DropdownMenu>
+                <Button
+                  variant="ghost"
+                  className="flex gap-1 justify-start w-full text-sm"
+                >
+                  <ScanLine className="icon" />
+                  {t('pointQrPay.scanMenuItem', { ns: 'pointQrPay' })}
+                </Button>
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem className="px-0 h-9">
+              <NavLink
+                to={ROUTE.CLIENT_PROFILE_GIFT_CARD}
+                className="flex justify-start w-full h-9"
+              >
+                <Button
+                  variant="ghost"
+                  className="flex gap-1 justify-start w-full text-sm"
+                >
+                  <Archive className="icon" />
+                  {t('header.listGiftCard')}
+                </Button>
+              </NavLink>
+            </DropdownMenuItem>
+          </DropdownMenuGroup>
+          <UseGiftCardDialog />
+          <DropdownMenuSeparator />
+          <LogoutDialog />
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <PointQrScannerDialog
+        isOpen={isPointQrScannerOpen}
+        onOpenChange={setIsPointQrScannerOpen}
+      />
+    </>
   )
 }

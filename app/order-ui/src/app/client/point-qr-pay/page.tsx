@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Helmet } from 'react-helmet'
+import { ChevronLeft } from 'lucide-react'
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -7,14 +8,24 @@ import { useTranslation } from 'react-i18next'
 import { INSUFFICIENT_BALANCE_ERROR, Role, ROUTE } from '@/constants'
 import { useGetPointPaymentQr, useGetUserBalance, usePayPointPaymentQr } from '@/hooks'
 import { useUserStore } from '@/stores'
+import { Button } from '@/components/ui'
+import { IPointPaymentQr } from '@/types'
 import { getApiErrorCode, showErrorToast } from '@/utils'
-import { PointQrErrorState, PointQrPreviewCard, PointQrStatusState } from './components'
+import {
+  PointQrErrorState,
+  PointQrPreviewCard,
+  PointQrStatusState,
+  PointQrSuccessCard,
+  type PointQrSuccessKind,
+} from './components'
 import { usePointQrOrderPolling } from './use-point-qr-order-polling'
 
-type Phase = 'preview' | 'confirming' | 'recorded'
+type Phase = 'preview' | 'confirming' | 'done'
 
 /** Mã lỗi không xác định (lỗi mạng...) — vẫn phải vào màn lỗi. */
 const UNKNOWN_ERROR = -1
+/** Lỗi không mã ở bước TRẢ: không biết xu đã bị trừ hay chưa. */
+const UNKNOWN_PAY_RESULT = -2
 
 export default function PointQrPayPage() {
   const { t } = useTranslation('pointQrPay')
@@ -23,32 +34,64 @@ export default function PointQrPayPage() {
   const queryClient = useQueryClient()
   const userInfo = useUserStore((state) => state.userInfo)
 
-  const qrData = searchParams.get('qrData')?.trim() ?? ''
+  const urlQrData = searchParams.get('qrData')?.trim() ?? ''
   const isCustomer = userInfo?.role?.name === Role.CUSTOMER
 
+  const [qrData, setQrData] = useState(urlQrData)
   const [phase, setPhase] = useState<Phase>('preview')
   const [payErrorCode, setPayErrorCode] = useState<number | undefined>()
   const [paidOrderSlug, setPaidOrderSlug] = useState('')
+  const [paidQr, setPaidQr] = useState<IPointPaymentQr | undefined>()
+  const [successKind, setSuccessKind] = useState<PointQrSuccessKind>('processing')
+
+  // Menu avatar quét được ngay trên trang này: đổi `qrData` trên URL KHÔNG mount lại trang,
+  // nên phải tự xoá kết quả/lỗi của QR trước. URL rỗng (bị gỡ sau khi trả xong) thì giữ nguyên.
+  if (urlQrData && urlQrData !== qrData) {
+    setQrData(urlQrData)
+    setPhase('preview')
+    setPayErrorCode(undefined)
+    setPaidOrderSlug('')
+    setPaidQr(undefined)
+  }
 
   const preview = useGetPointPaymentQr(qrData, isCustomer)
-  const { data: balanceData, refetch: refetchBalance } = useGetUserBalance(
+  const {
+    data: balanceData,
+    refetch: refetchBalance,
+    isFetching: isFetchingBalance,
+  } = useGetUserBalance(
     userInfo?.slug,
     isCustomer && !!userInfo?.slug,
   )
   const { mutate: pay, isPending: isPaying } = usePayPointPaymentQr()
-  const { outcome } = usePointQrOrderPolling(paidOrderSlug, phase === 'confirming')
+  const { outcome, order } = usePointQrOrderPolling(paidOrderSlug, phase === 'confirming')
+
+  /** Xu đã trừ ở bước trả: làm mới số dư và lịch sử xu bất kể theo dõi đơn được hay không. */
+  const finishPayment = useCallback(
+    (kind: PointQrSuccessKind) => {
+      queryClient.invalidateQueries({ queryKey: ['userBalance'] })
+      queryClient.invalidateQueries({ queryKey: ['pointTransactions'] })
+      setSuccessKind(kind)
+      setPhase('done')
+      // Gỡ qrData khỏi URL (thay entry lịch sử): tải lại hay bấm Back không mở lại màn xem
+      // trước của QR vừa trả — màn đó chỉ báo "QR đã được thanh toán", làm người trả hoang mang.
+      navigate(ROUTE.CLIENT_POINT_QR_PAY, { replace: true })
+    },
+    [queryClient, navigate],
+  )
 
   useEffect(() => {
     if (phase !== 'confirming' || outcome === 'waiting') return
-    // Xu đã trừ ở bước trả: làm mới số dư và lịch sử xu bất kể theo dõi đơn được hay không.
-    queryClient.invalidateQueries({ queryKey: ['userBalance'] })
-    queryClient.invalidateQueries({ queryKey: ['pointTransactions'] })
+    // Không dùng trang order-success chung: nó ghi "đặt hàng thành công" và "Xem chi tiết"
+    // mở lịch sử đơn của người đang đăng nhập — sai khi khách trả hộ đơn của người khác.
     if (outcome === 'paid') {
-      navigate(`${ROUTE.CLIENT_ORDER_SUCCESS}/${paidOrderSlug}`, { replace: true })
+      finishPayment(order?.owner?.slug === userInfo?.slug ? 'own-order' : 'paid-for-other')
+    } else if (outcome === 'unreadable') {
+      finishPayment('paid-for-other')
     } else {
-      setPhase('recorded')
+      finishPayment('processing')
     }
-  }, [phase, outcome, paidOrderSlug, navigate, queryClient])
+  }, [phase, outcome, order, userInfo?.slug, finishPayment])
 
   const goRescan = () => navigate(ROUTE.CLIENT_PROFILE_COIN)
 
@@ -65,12 +108,11 @@ export default function PointQrPayPage() {
           // ghi nhận" thay vì treo ở "đang xác nhận" mãi mãi.
           const orderSlug = response.result?.orderSlug || preview.data?.result?.orderSlug || ''
           setPaidOrderSlug(orderSlug)
+          setPaidQr({ ...preview.data?.result, ...response.result, orderSlug } as IPointPaymentQr)
           if (orderSlug) {
             setPhase('confirming')
           } else {
-            queryClient.invalidateQueries({ queryKey: ['userBalance'] })
-            queryClient.invalidateQueries({ queryKey: ['pointTransactions'] })
-            setPhase('recorded')
+            finishPayment('processing')
           }
         },
         onError: (error) => {
@@ -80,7 +122,13 @@ export default function PointQrPayPage() {
             refetchBalance()
             return
           }
-          setPayErrorCode(code ?? UNKNOWN_ERROR)
+          // Không có mã nghiệp vụ (mất mạng, timeout, 5xx): BE có thể đã trừ xu rồi mới rớt
+          // response — màn lỗi phải nhắc kiểm tra lịch sử xu trước khi quét trả lại.
+          setPayErrorCode(code ?? UNKNOWN_PAY_RESULT)
+          if (code == null) {
+            queryClient.invalidateQueries({ queryKey: ['userBalance'] })
+            queryClient.invalidateQueries({ queryKey: ['pointTransactions'] })
+          }
         },
       },
     )
@@ -88,11 +136,34 @@ export default function PointQrPayPage() {
 
   if (!qrData) return <Navigate to={ROUTE.CLIENT_PROFILE_COIN} replace />
 
+  const goCoinHistory = () => navigate(ROUTE.CLIENT_PROFILE_COIN)
+
   const renderContent = () => {
     if (!isCustomer) return <PointQrErrorState messageKey="pointQrPay.customerOnly" />
+    if (payErrorCode === UNKNOWN_PAY_RESULT) {
+      return (
+        <PointQrErrorState
+          messageKey="pointQrPay.unknownPayResult"
+          onRescan={goRescan}
+          onViewCoinHistory={goCoinHistory}
+        />
+      )
+    }
     if (payErrorCode !== undefined) return <PointQrErrorState errorCode={payErrorCode} onRescan={goRescan} />
     if (phase === 'confirming') return <PointQrStatusState variant="confirming" />
-    if (phase === 'recorded') return <PointQrStatusState variant="recorded" onBack={goRescan} />
+    if (phase === 'done' && paidQr) {
+      return (
+        <PointQrSuccessCard
+          kind={successKind}
+          qr={paidQr}
+          // Đang tải lại sau khi trừ xu thì số cũ là số SAI — thà ẩn dòng số dư
+          balance={isFetchingBalance ? undefined : balanceData?.result?.points}
+          onViewOrder={() => navigate(`${ROUTE.CLIENT_ORDER_HISTORY}?order=${paidOrderSlug}`)}
+          onViewCoinHistory={goCoinHistory}
+          onBackToMenu={() => navigate(ROUTE.CLIENT_MENU)}
+        />
+      )
+    }
     if (preview.isError) {
       return <PointQrErrorState errorCode={getApiErrorCode(preview.error) ?? UNKNOWN_ERROR} onRescan={goRescan} />
     }
@@ -108,12 +179,28 @@ export default function PointQrPayPage() {
     )
   }
 
+  const title = phase === 'preview' ? t('pointQrPay.confirmTitle') : t('pointQrPay.title')
+
   return (
-    <div className="container py-6 max-w-md">
+    <div className="container flex flex-col py-4 max-w-md min-h-[calc(100dvh-8rem)]">
       <Helmet>
-        <title>{t('pointQrPay.title')}</title>
+        <title>{title}</title>
       </Helmet>
-      <h1 className="mb-4 text-xl font-semibold">{t('pointQrPay.title')}</h1>
+      <div className="grid grid-cols-[2.75rem_1fr_2.75rem] items-center mb-4">
+        {/* Đang xác nhận thì không cho rời trang: xu đã trừ, cần chờ kết quả */}
+        {phase !== 'confirming' && (
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={t('pointQrPay.back')}
+            className="w-11 h-11 rounded-full shadow-sm bg-background"
+            onClick={goRescan}
+          >
+            <ChevronLeft className="w-5 h-5" />
+          </Button>
+        )}
+        <h1 className="col-start-2 text-lg font-semibold text-center">{title}</h1>
+      </div>
       {renderContent()}
     </div>
   )

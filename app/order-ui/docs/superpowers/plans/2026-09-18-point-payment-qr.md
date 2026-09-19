@@ -2524,16 +2524,21 @@ Trên trang nhân viên, tạo QR xu cho một đơn, mở DevTools → Network:
 
 - [ ] TC01 Tạo QR: chọn Xu → "Tạo QR cho khách quét" → Tạo QR → ảnh QR hiện, đơn vẫn chờ; màn hình phụ hiện QR với tiêu đề "Quét bằng app để trả xu".
 - [ ] TC02 Reload trang nhân viên → QR cũ hiện lại, không có lỗi 123008.
-- [ ] TC03 Khách B bấm nút quét trên header → quét → thấy đúng số xu, mã đơn, chi nhánh.
-- [ ] TC04 Khách B xác nhận → "Đã trả, đang xác nhận" → order-success (hoặc màn "đã ghi nhận" nếu B không đọc được đơn của A — ghi lại kết quả nào xảy ra); trang nhân viên tự chuyển sang success; số dư B giảm đúng, A không đổi.
+- [ ] TC03 Khách B mở menu avatar → "Quét QR trả xu" (ngay dưới "Đơn hàng của tôi"; hoặc nút ở trang Xu) → quét → màn "Xác nhận thanh toán xu": đúng số xu, mã đơn, chi nhánh, số dư hiện tại và số dư sau khi trả.
+- [ ] TC04 Khách B (trả hộ đơn của A) xác nhận → "Đã trả, đang xác nhận" → biên nhận "Thanh toán thành công" với ghi chú trả hộ, KHÔNG có nút "Xem chi tiết đơn"; trang nhân viên tự chuyển sang success; số dư B giảm đúng, A không đổi.
+- [ ] TC04b Khách A tự quét QR đơn của mình → biên nhận có nút "Xem chi tiết đơn" mở đúng đơn.
+- [ ] TC04c Sau biên nhận: tải lại trang / bấm Back → không mở lại màn xem trước của QR vừa trả (URL đã gỡ qrData).
 - [ ] TC05 Quét lại QR đã trả → màn "QR này đã được thanh toán".
-- [ ] TC06 Khách C số dư thấp → toast không đủ số dư, vẫn ở màn xem trước.
+- [ ] TC06 Khách C số dư thấp → "Số dư sau khi trả" âm màu đỏ, dòng "Số dư không đủ để trả đơn này", nút Thanh toán bị khoá. (Số dư bị trừ ở nơi khác sau khi mở màn → BE trả 158205 → toast + tải lại số dư, nút khoá.)
 - [ ] TC07 Quét QR ngân hàng → dải báo "Đây không phải QR thanh toán xu", camera quét tiếp.
 - [ ] TC09 Tạo QR xu rồi đổi sang tiền mặt, xác nhận → thanh toán tiền mặt bình thường; quét QR cũ → màn lỗi QR đã huỷ.
 - [ ] TC10 Tạo QR xu rồi sửa món → trang nhân viên ẩn QR, cho tạo lại; QR mới mang số tiền mới.
 - [ ] TC11 Huỷ đơn khi QR còn chờ → quét → màn lỗi (160208/160209/160213).
 - [ ] TC12 Khách trả rồi thu ngân bấm đổi sang tiền mặt ngay → toast "QR này đã được thanh toán", trang tiếp tục chờ và lên success.
-- [ ] TC13 Đăng nhập nhân viên mở `/point-qr-pay?qrData=...` → màn "Chỉ tài khoản khách hàng...".
+- [ ] TC13 Đăng nhập nhân viên mở `/point-qr-pay?qrData=...` → ClientLayout đá tài khoản không phải khách về trang đăng nhập (màn "Chỉ tài khoản khách hàng..." chỉ là lớp chặn thứ hai trong trang).
+- [ ] TC14 Đang ở biên nhận hoặc màn lỗi → quét QR khác từ menu avatar → hiện màn xem trước của QR mới, không còn kết quả/lỗi cũ.
+- [ ] TC15 Tắt mạng ngay khi bấm Thanh toán → màn "Chưa rõ kết quả thanh toán…" có nút "Xem lịch sử xu"; bật mạng lại, kiểm tra lịch sử xu rồi quét lại → nếu đã trừ thì màn xem trước báo "QR này đã được thanh toán".
+- [ ] TC16 Màn xác nhận ở mobile: nút Thanh toán dính đáy nằm trên thanh điều hướng dưới, cuộn xuống thấy ghi chú điểm tích lũy; kiểm tra cả dark mode.
 - [ ] Hồi quy: xu kiểu "Chủ đơn trả" (quét thẻ và QR danh tính) trả được ngay; chuyển khoản hiện QR, tải/xuất/in QR; tiền mặt; thẻ; trang thanh toán phía khách.
 
 - [ ] **Step 4: Báo cáo**

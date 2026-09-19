@@ -1,3 +1,5 @@
 export { default as PointQrPreviewCard } from './point-qr-preview-card'
 export { default as PointQrErrorState } from './point-qr-error-state'
 export { default as PointQrStatusState } from './point-qr-status-state'
+export { default as PointQrSuccessCard } from './point-qr-success-card'
+export type { PointQrSuccessKind } from './point-qr-success-card'
