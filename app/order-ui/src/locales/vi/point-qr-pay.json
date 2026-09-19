@@ -1,0 +1,27 @@
+{
+  "pointQrPay": {
+    "title": "Trả đơn bằng xu",
+    "scanButton": "Quét QR trả bằng xu",
+    "scannerTitle": "Quét QR thanh toán xu",
+    "scannerHint": "Đưa mã QR trên màn hình thu ngân vào giữa khung",
+    "scannerSource": "Mã do nhân viên tạo ở quầy",
+    "scannerClose": "Đóng",
+    "notPointQr": "Đây không phải QR thanh toán xu",
+    "notPointQrHint": "Hãy quét mã QR xu nhân viên đưa cho bạn",
+    "amount": "Số xu cần trả",
+    "orderCode": "Mã đơn",
+    "branch": "Chi nhánh",
+    "balance": "Số dư hiện tại",
+    "remaining": "Số dư sau khi trả",
+    "insufficientWarning": "Số dư có thể không đủ để trả đơn này",
+    "confirmPay": "Xác nhận trả",
+    "rescan": "Quét lại",
+    "statusCompleted": "QR này đã được thanh toán",
+    "statusCancelled": "QR đã bị huỷ, vui lòng nhờ nhân viên tạo QR mới",
+    "loading": "Đang đọc QR…",
+    "confirming": "Đã trả, đang xác nhận đơn…",
+    "recorded": "Thanh toán đã được ghi nhận, đơn đang được xử lý",
+    "backToCoin": "Về trang Xu",
+    "customerOnly": "Chỉ tài khoản khách hàng mới trả được bằng xu"
+  }
+}

@@ -377,8 +377,16 @@ export default function CustomerDisplayPage() {
                         <div className="p-3 text-center shrink-0 bg-gradient-to-r from-primary/10 to-primary/5">
                             <div className="flex gap-2 justify-center items-center mb-1">
                                 <QrCode className="w-5 h-5 text-primary" />
-                                <h3 className="text-2xl font-bold text-primary">{t("paymentMethod.scanToPay")}</h3>
+                                <h3 className="text-2xl font-bold text-primary">
+                                  {qr.kind === 'point' ? t('paymentMethod.scanToPayWithCoin') : t('paymentMethod.scanToPay')}
+                                </h3>
                             </div>
+                            {/* QR xu không phải URL: camera điện thoại không mở được, phải quét trong
+                                web/app Order. Dòng này ~20px, lấy từ phần dư 37px của ngân sách chiều
+                                cao ở 1024x600; giữ ngắn để không ngắt dòng trong cột 328px. */}
+                            {qr.kind === 'point' && (
+                                <p className="text-sm text-muted-foreground">{t('paymentMethod.scanToPayWithCoinHint')}</p>
+                            )}
                         </div>
 
                         {/* QR Code — chỉ render khi có mã thật: `<img src="">` nằm trong một

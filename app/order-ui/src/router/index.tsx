@@ -39,6 +39,7 @@ import {
   LoyaltyPointPage,
   CoinPage,
   GiftCardPageProfile,
+  PointQrPayPage,
   ClientPaymentPage,
   RevenuePage,
   StaticPageManagementPage,
@@ -1340,6 +1341,20 @@ export const router = createBrowserRouter([
                     element: <SuspenseElement component={GiftCardPageProfile} />,
                   },
                 ],
+              },
+            ],
+          },
+          {
+            path: ROUTE.CLIENT_POINT_QR_PAY,
+            element: <SuspenseElement component={ClientLayout} />,
+            children: [
+              {
+                index: true,
+                element: (
+                  <ProtectedElement
+                    element={<SuspenseElement component={PointQrPayPage} />}
+                  />
+                ),
               },
             ],
           },

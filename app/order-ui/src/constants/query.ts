@@ -40,6 +40,7 @@ export const QUERYKEY = {
   userGroupMember: ['userGroupMember'],
   printerEvents: ['printerEvents'],
   printerConnectors: ['printerConnectors'],
+  pointPaymentQr: ['pointPaymentQr'],
   invoiceAreas: ['invoiceAreas'],
   invoiceAreaPrinters: ['invoiceAreaPrinters'],
   campaigns: ['campaigns'],

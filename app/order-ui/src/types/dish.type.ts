@@ -1,4 +1,4 @@
-import { PaymentMethod, paymentStatus, PrinterJobStatus, PrinterJobType } from '@/constants'
+import { PaymentMethod, paymentStatus, PrinterJobStatus, PrinterJobType, PointPaymentType } from '@/constants'
 import { IBase } from './base.type'
 // import { ICatalog } from './catalog.type'
 import { IProduct, IProductVariant } from './product.type'
@@ -415,6 +415,7 @@ export interface IInitiatePaymentRequest {
   transactionId?: string
   membershipCard?: string
   qrToken?: string
+  pointPaymentType?: PointPaymentType
 }
 
 export interface IInitiatePaymentResponse {

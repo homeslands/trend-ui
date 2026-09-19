@@ -3,20 +3,28 @@ import { useTranslation } from 'react-i18next'
 import { useEffect, useRef, useState, useCallback, useMemo, Fragment } from 'react'
 
 import { RadioGroup, RadioGroupItem, Label, Input, Button } from '@/components/ui'
-import { PaymentMethod, Role, VOUCHER_PAYMENT_METHOD } from '@/constants'
+import { PaymentMethod, PointPaymentType, Role, VOUCHER_PAYMENT_METHOD } from '@/constants'
 import { useUserStore } from '@/stores'
 import { useGetUserBalance } from '@/hooks'
 import { formatCurrency, showToast } from '@/utils'
 import { IOrder, IUserInfo } from '@/types'
 import { ScanRFIDCustomerDialog } from '@/components/app/dialog'
+import PointPaymentTypeOptions from './point-payment-type-options'
 
 interface StaffPaymentMethodRadioGroupProps {
   order?: IOrder
   defaultValue: string | null
   disabledMethods?: PaymentMethod[]
   disabledReasons?: Record<PaymentMethod, string>
-  onSubmit?: (paymentMethod: PaymentMethod, transactionId?: string, qrToken?: string) => void
+  onSubmit?: (
+    paymentMethod: PaymentMethod,
+    transactionId?: string,
+    qrToken?: string,
+    pointPaymentType?: PointPaymentType,
+  ) => void
   initialQrToken?: string
+  /** Kiểu trả xu đang chọn, lấy từ store để giữ qua reload. */
+  pointPaymentType?: PointPaymentType
 }
 export default function StaffPaymentMethodRadioGroup({
   order,
@@ -25,6 +33,7 @@ export default function StaffPaymentMethodRadioGroup({
   disabledReasons,
   onSubmit,
   initialQrToken,
+  pointPaymentType,
 }: StaffPaymentMethodRadioGroupProps) {
   const { t } = useTranslation('menu')
   const { t: tProfile } = useTranslation('profile')
@@ -205,9 +214,27 @@ export default function StaffPaymentMethodRadioGroup({
     setSelectedPaymentMethod(PaymentMethod.POINT)
     setIsPointVerified(false)
     setVerifiedMembershipCardCode('')
-    if (onSubmit) {
-      onSubmit(PaymentMethod.POINT, undefined, qrToken)
+    onSubmit?.(PaymentMethod.POINT, undefined, qrToken, PointPaymentType.SELF)
+  }
+
+  /** Kiểu `self` cần định danh chủ đơn: dùng token/thẻ đã có, chưa có thì mở dialog quét. */
+  const submitSelfPointPayment = () => {
+    if (scannedQrToken) {
+      onSubmit?.(PaymentMethod.POINT, undefined, scannedQrToken, PointPaymentType.SELF)
+    } else if (isPointVerified && verifiedMembershipCardCode) {
+      onSubmit?.(PaymentMethod.POINT, verifiedMembershipCardCode, undefined, PointPaymentType.SELF)
+    } else {
+      onSubmit?.(PaymentMethod.POINT, undefined, undefined, PointPaymentType.SELF)
+      setIsScanCardDialogOpen(true)
     }
+  }
+
+  const handlePointPaymentTypeChange = (type: PointPaymentType) => {
+    if (type === PointPaymentType.QR) {
+      onSubmit?.(PaymentMethod.POINT, undefined, undefined, PointPaymentType.QR)
+      return
+    }
+    submitSelfPointPayment()
   }
 
   const handlePaymentMethodChange = (paymentMethod: PaymentMethod) => {
@@ -217,12 +244,11 @@ export default function StaffPaymentMethodRadioGroup({
       if (paymentMethod === PaymentMethod.CREDIT_CARD) {
         onSubmit(paymentMethod, creditCardTransactionId)
       } else if (paymentMethod === PaymentMethod.POINT) {
-        if (scannedQrToken) {
-          onSubmit(paymentMethod, undefined, scannedQrToken)
-        } else if (isPointVerified && verifiedMembershipCardCode) {
-          onSubmit(paymentMethod, verifiedMembershipCardCode)
+        // Chọn Xu chỉ mở 2 lựa chọn con; dialog quét chỉ mở khi chọn "Chủ đơn trả".
+        if (pointPaymentType === PointPaymentType.SELF) {
+          submitSelfPointPayment()
         } else {
-          setIsScanCardDialogOpen(true)
+          onSubmit(paymentMethod, undefined, undefined, pointPaymentType)
         }
       } else {
         onSubmit(paymentMethod)
@@ -247,7 +273,7 @@ export default function StaffPaymentMethodRadioGroup({
           
           // Automatically submit POINT payment method with membership card code
           if (onSubmit) {
-            onSubmit(PaymentMethod.POINT, cardCode)
+            onSubmit(PaymentMethod.POINT, cardCode, undefined, PointPaymentType.SELF)
           }
           showToast(t('menu.membershipCardVerified'))
         } else {
@@ -268,6 +294,38 @@ export default function StaffPaymentMethodRadioGroup({
       onSubmit(PaymentMethod.CREDIT_CARD, transactionId)
     }
   }
+
+  const renderPointDetails = () => (
+    <div className="flex flex-col gap-2 ml-6">
+      <PointPaymentTypeOptions
+        value={pointPaymentType}
+        disabled={!isPaymentMethodSupported(PaymentMethod.POINT)}
+        onChange={handlePointPaymentTypeChange}
+      />
+      {pointPaymentType === PointPaymentType.SELF && scannedQrToken && (
+        <div className="flex gap-2 items-center">
+          <span className="inline-flex gap-1 items-center px-2 py-0.5 text-xs font-medium rounded-full text-emerald-700 bg-emerald-50 border border-emerald-200 dark:text-emerald-300 dark:bg-emerald-900/30 dark:border-emerald-800">
+            <CircleDollarSign size={12} />
+            {t('paymentMethod.qrTokenReady')}
+          </span>
+          <Button
+            variant="outline"
+            onClick={() => {
+              setScannedQrToken('')
+              setIsScanCardDialogOpen(true)
+            }}
+          >
+            {t('paymentMethod.rescanQr')}
+          </Button>
+        </div>
+      )}
+      <p className="text-xs text-orange-600 dark:text-orange-400">
+        {pointPaymentType === PointPaymentType.QR
+          ? t('paymentMethod.pointQrNote')
+          : t('paymentMethod.pointMethodNote')}
+      </p>
+    </div>
+  )
 
   // Show warning when no compatible methods exist
   if (!hasCompatiblePaymentMethod) {
@@ -411,30 +469,7 @@ export default function StaffPaymentMethodRadioGroup({
                   </span>
                 </div>
               </div>
-              {selectedPaymentMethod === PaymentMethod.POINT && (
-                <div className="flex flex-col gap-2 ml-6">
-                  {scannedQrToken && (
-                    <div className="flex gap-2 items-center">
-                      <span className="inline-flex gap-1 items-center px-2 py-0.5 text-xs font-medium rounded-full text-emerald-700 bg-emerald-50 border border-emerald-200 dark:text-emerald-300 dark:bg-emerald-900/30 dark:border-emerald-800">
-                        <CircleDollarSign size={12} />
-                        {t('paymentMethod.qrTokenReady')}
-                      </span>
-                      <Button
-                        variant="outline"
-                        onClick={() => {
-                          setScannedQrToken('')
-                          setIsScanCardDialogOpen(true)
-                        }}
-                      >
-                        {t('paymentMethod.rescanQr')}
-                      </Button>
-                    </div>
-                  )}
-                  <p className="text-xs text-orange-600 dark:text-orange-400">
-                    {t('paymentMethod.pointMethodNote')}
-                  </p>
-                </div>
-              )}
+              {selectedPaymentMethod === PaymentMethod.POINT && renderPointDetails()}
             </div>
           )}
         </RadioGroup>
@@ -557,30 +592,7 @@ export default function StaffPaymentMethodRadioGroup({
               </span>
             </div>
           </div>
-          {selectedPaymentMethod === PaymentMethod.POINT && (
-            <div className="flex flex-col gap-2 ml-6">
-              {scannedQrToken && (
-                <div className="flex gap-2 items-center">
-                  <span className="inline-flex gap-1 items-center px-2 py-0.5 text-xs font-medium rounded-full text-emerald-700 bg-emerald-50 border border-emerald-200 dark:text-emerald-300 dark:bg-emerald-900/30 dark:border-emerald-800">
-                    <CircleDollarSign size={12} />
-                    {t('paymentMethod.qrTokenReady')}
-                  </span>
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      setScannedQrToken('')
-                      setIsScanCardDialogOpen(true)
-                    }}
-                  >
-                    {t('paymentMethod.rescanQr')}
-                  </Button>
-                </div>
-              )}
-              <p className="text-xs text-orange-600 dark:text-orange-400">
-                {t('paymentMethod.pointMethodNote')}
-              </p>
-            </div>
-          )}
+          {selectedPaymentMethod === PaymentMethod.POINT && renderPointDetails()}
         </div>
       )}
     </RadioGroup>

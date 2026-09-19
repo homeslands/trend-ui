@@ -84,6 +84,7 @@ export const ROUTE = {
   CLIENT_PROFILE_HISTORY: '/profile/history',
   CLIENT_PROFILE_LOYALTY_POINT: '/profile/loyalty-point',
   CLIENT_PROFILE_COIN: '/profile/coin',
+  CLIENT_POINT_QR_PAY: '/point-qr-pay',
   CLIENT_PROFILE_GIFT_CARD: '/profile/gift-card',
   CLIENT_ORDERS_PUBLIC: '/orders-public',
   CLIENT_GIFT_CARD: '/gift-card',

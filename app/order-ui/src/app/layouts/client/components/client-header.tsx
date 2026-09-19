@@ -7,6 +7,7 @@ import {
   SelectBranchDropdown,
   SettingsDropdown,
 } from '@/components/app/dropdown'
+import { PointQrScanButton } from '@/components/app/button'
 import { useAuthStore, useOrderFlowStore } from '@/stores'
 import { Logo } from '@/assets/images'
 import { ROUTE } from '@/constants'
@@ -123,6 +124,9 @@ export function ClientHeader() {
                 </Button>
               </NavLink>
             )}
+            {/* Quét QR trả bằng xu — chỉ hiện với khách đã đăng nhập */}
+            <PointQrScanButton />
+
             {/* Notifications */}
             <ClientNotificationPopover />
 

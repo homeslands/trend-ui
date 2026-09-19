@@ -5,10 +5,11 @@ import {
   getCashAmountDue,
   transformOrderItemToOrderDetail,
 } from '@/utils'
-import { PaymentMethod, VOUCHER_TYPE } from '@/constants'
+import { PaymentMethod, PointPaymentType, VOUCHER_TYPE } from '@/constants'
 import { IOrder, IOrderDetail, IOrderItem, OrderTypeEnum } from '@/types'
 import { IProduct } from '@/types/product.type'
 import { IOrderingData, IPaymentData, IUpdatingData } from '@/stores'
+import { resolveStaffQrDisplay } from '@/app/system/payment/staff-qr-display'
 
 import {
   buildDiscountLines,
@@ -55,6 +56,8 @@ export interface ICustomerDisplayView {
   }
   qr: {
     code: string
+    /** Loại mã đang bày: quyết định tiêu đề thẻ QR trên màn khách. */
+    kind: 'bank-transfer' | 'point'
     awaiting: boolean
     createdAt: string | null
   }
@@ -313,25 +316,26 @@ export function buildDisplayView(
             .join(' ')
 
   // ----- Mã QR -----
-  // Ba chốt chặn, đừng bỏ khi rút gọn:
-  //   - Tiền mặt/điểm/thẻ không có gì để quét. Bày mã ở đó là bảo khách quét nhầm đường.
-  //   - Mã chỉ hợp lệ khi `payment.amount` bằng `subtotal`: đơn bị sửa sau lúc dựng mã sẽ
-  //     để lại một mã CŨ với SỐ TIỀN CŨ. Mã chết trông y hệt mã sống, khách vẫn quét được
-  //     và trả sai số — hỏng im lặng, không ai ở quầy biết.
-  //   - `.trim()`: một mã toàn khoảng trắng là chuỗi TRUTHY. Không chặn thì màn khách render
-  //     `<img src=" ">` (ô ảnh vỡ) thay vì vào trạng thái "đang tạo mã".
-  const rawQrCode = paymentData?.qrCode || paymentOrder?.payment?.qrCode || ''
-  const isQrAmountValid =
-    paymentOrder?.payment?.amount != null &&
-    paymentOrder?.subtotal != null &&
-    paymentOrder.payment.amount === paymentOrder.subtotal
-  const qrCode =
-    mode === 'payment' &&
-    rawQrCode.trim() !== '' &&
-    isQrAmountValid &&
-    paymentData?.paymentMethod !== PaymentMethod.CASH
-      ? rawQrCode
-      : ''
+  // Chốt chặn, đừng bỏ khi rút gọn: NGUỒN của mã QR đi qua `resolveStaffQrDisplay`, dùng
+  // chung với màn thu ngân (`payment-page.tsx`), thay vì tự suy luận `paymentData.qrCode ||
+  // payment.qrCode` ở đây. Ảnh QR nằm CHUNG một chỗ cho cả chuyển khoản lẫn xu, và store cố
+  // tình KHÔNG xoá `qrCode` khi thu ngân đổi phương thức (xem `staff-qr-display.ts`) — tự
+  // suy luận lại ở màn phụ này sẽ lặp lại đúng lỗi mà hàm kia đã sửa: thu ngân vừa đổi từ
+  // "QR xu" sang "Chuyển khoản" (hoặc ngược lại) thì màn khách vẫn bày ảnh QR CŨ dưới nhãn
+  // MỚI, đưa khách quét nhầm đường (TRE-481). `resolveStaffQrDisplay` tự lo luôn hai chốt
+  // chặn còn lại: khớp `payment.paymentMethod` với phương thức đang chọn, và mã chỉ hợp lệ
+  // khi `payment.amount` bằng `subtotal` (đơn bị sửa sau lúc dựng mã để lại mã CŨ mang SỐ
+  // TIỀN CŨ — mã chết trông y hệt mã sống, khách vẫn quét được và trả sai số).
+  const staffQrDisplay =
+    mode === 'payment'
+      ? resolveStaffQrDisplay({
+          order: paymentOrder,
+          paymentMethod: paymentData?.paymentMethod,
+          pointPaymentType: paymentData?.pointPaymentType,
+          storeQrCode: paymentData?.qrCode,
+        })
+      : { qrCode: '', variant: null }
+  const qrCode = staffQrDisplay.qrCode
 
   // Che là MẶC ĐỊNH của màn hình phụ, không còn là đặc lệ của bước thanh toán: màn này
   // quay ra quầy và người xếp hàng phía sau đọc được ở mọi bước. Khi khách cần soát thì
@@ -377,9 +381,14 @@ export function buildDisplayView(
     },
     qr: {
       code: qrCode,
+      kind:
+        staffQrDisplay.variant ??
+        (paymentData?.paymentMethod === PaymentMethod.POINT ? 'point' : 'bank-transfer'),
       awaiting:
         mode === 'payment' &&
-        paymentData?.paymentMethod === PaymentMethod.BANK_TRANSFER &&
+        (paymentData?.paymentMethod === PaymentMethod.BANK_TRANSFER ||
+          (paymentData?.paymentMethod === PaymentMethod.POINT &&
+            paymentData?.pointPaymentType === PointPaymentType.QR)) &&
         !qrCode,
       createdAt: paymentOrder?.createdAt ?? null,
     },

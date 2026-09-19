@@ -14,7 +14,7 @@ import {
   IOrderDetail,
   IOrderPayment,
 } from '@/types'
-import { PaymentMethod } from '@/constants'
+import { PaymentMethod, PointPaymentType } from '@/constants'
 import { showErrorToastMessage } from '@/utils'
 import { useUserStore } from './user.store'
 
@@ -60,6 +60,8 @@ export interface IPaymentData {
   paymentMethod: PaymentMethod
   transactionId?: string
   qrToken?: string
+  /** Chỉ có nghĩa khi `paymentMethod` là POINT: `self` trừ xu chủ đơn, `qr` sinh QR cho khách quét (TRE-481). */
+  pointPaymentType?: PointPaymentType
   qrCode: string
   paymentSlug: string
   orderData?: IOrder
@@ -124,7 +126,12 @@ export interface IOrderFlowStore {
   initializePayment: (orderSlug: string, paymentMethod?: PaymentMethod) => void
   setPaymentData: (data: Partial<IPaymentData>) => void
   setCashReceived: (amount: number | null) => void
-  updatePaymentMethod: (method: PaymentMethod, transactionId?: string, qrToken?: string) => void
+  updatePaymentMethod: (
+    method: PaymentMethod,
+    transactionId?: string,
+    qrToken?: string,
+    pointPaymentType?: PointPaymentType,
+  ) => void
   updateQrCode: (qrCode: string) => void
   setOrderFromAPI: (order: IOrder) => void
   setPaymentSlug: (slug: string) => void
@@ -811,6 +818,10 @@ export const useOrderFlowStore = create<IOrderFlowStore>()(
           // vẫn phải giữ khi khởi tạo lại cùng đơn (lúc áp/huỷ điểm tích luỹ).
           transactionId: previous?.transactionId,
           qrToken: previous?.qrToken,
+          // Áp voucher/điểm khởi tạo lại cùng đơn: giữ kiểu trả xu, nếu không thu ngân
+          // đang xem QR xu sẽ bị bật về trạng thái "chưa chọn kiểu" (TRE-481).
+          pointPaymentType:
+            nextPaymentMethod === PaymentMethod.POINT ? previous?.pointPaymentType : undefined,
           orderData: previous?.orderData,
           paymentAmount: previous?.paymentAmount,
           // Áp voucher hay điểm sẽ khởi tạo lại cùng đơn: giữ số khách đưa để tiền thừa tự tính
@@ -853,7 +864,12 @@ export const useOrderFlowStore = create<IOrderFlowStore>()(
         })
       },
 
-      updatePaymentMethod: (method: PaymentMethod, transactionId?: string, qrToken?: string) => {
+      updatePaymentMethod: (
+        method: PaymentMethod,
+        transactionId?: string,
+        qrToken?: string,
+        pointPaymentType?: PointPaymentType,
+      ) => {
         const { paymentData } = get()
         if (!paymentData) return
 
@@ -863,6 +879,11 @@ export const useOrderFlowStore = create<IOrderFlowStore>()(
             paymentMethod: method,
             transactionId,
             qrToken,
+            // Không truyền kiểu (vd `useSyncPaymentMethodToStore`) thì giữ kiểu đang chọn.
+            pointPaymentType:
+              method === PaymentMethod.POINT
+                ? (pointPaymentType ?? paymentData.pointPaymentType)
+                : undefined,
             // Chỉ xoá khi đổi SANG phương thức khác tiền mặt. Panel tiền mặt đã hiện và
             // nhận số ngay khi CASH còn đang chờ xác thực voucher (paymentMethod suy ra
             // từ pendingPaymentMethod), tức là trước khi store được cập nhật ở đây — nên

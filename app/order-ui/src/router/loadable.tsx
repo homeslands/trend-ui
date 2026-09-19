@@ -472,6 +472,13 @@ export const GiftCardPageProfile = React.lazy(() =>
   })),
 )
 
+// Trả đơn bằng xu qua QR (TRE-481)
+export const PointQrPayPage = React.lazy(() =>
+  import('@/app/client/point-qr-pay/page').then((module) => ({
+    default: module.default,
+  })),
+)
+
 //Update order page
 export const ClientUpdateOrderPage = React.lazy(() =>
   import('@/app/client/update-order').then((module) => ({

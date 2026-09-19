@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, render, screen } from '@testing-library/react'
 
 import { useOrderFlowStore, OrderFlowStep, IPaymentData } from '@/stores'
-import { PaymentMethod } from '@/constants'
+import { PaymentMethod, paymentStatus } from '@/constants'
 import { IOrder } from '@/types'
 
 vi.mock('react-i18next', () => ({
@@ -29,7 +29,14 @@ vi.mock('@/utils', async (importOriginal) => ({
 
 const { default: CustomerDisplayPage } = await import('../page')
 
-/** Đơn được tạo 20 phút trước — quá cửa sổ thanh toán 15 phút. */
+/**
+ * Đơn được tạo 20 phút trước — quá cửa sổ thanh toán 15 phút.
+ *
+ * `payment` mang đủ `paymentMethod`/`statusCode` như BE trả thật: `resolveStaffQrDisplay`
+ * (dùng chung với màn thu ngân, TRE-481) đối chiếu `payment.paymentMethod` với phương thức
+ * thu ngân đang chọn trước khi bày QR — thiếu nó thì `qr.code` rỗng và banner hết hạn (chỉ
+ * hiện khi có `qrCode`) không bao giờ lên, che mất đúng thứ test này kiểm.
+ */
 function makeStaleOrder(): IOrder {
   return {
     slug: 'order-x',
@@ -37,7 +44,12 @@ function makeStaleOrder(): IOrder {
     orderItems: [],
     createdAt: new Date(Date.now() - 20 * 60 * 1000).toISOString(),
     owner: { firstName: 'Nguyen', lastName: 'Van A', phonenumber: '0900000001' },
-    payment: { amount: 50000, qrCode: 'qr-order-x' },
+    payment: {
+      amount: 50000,
+      qrCode: 'qr-order-x',
+      paymentMethod: PaymentMethod.BANK_TRANSFER,
+      statusCode: paymentStatus.PENDING,
+    },
   } as unknown as IOrder
 }
 

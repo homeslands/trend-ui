@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 
 import { IOrder, IOrderItem, OrderTypeEnum } from '@/types'
 import { IOrderingData, IUpdatingData, IPaymentData } from '@/stores'
-import { PaymentMethod } from '@/constants'
+import { PaymentMethod, paymentStatus, PointPaymentType } from '@/constants'
 import { buildDisplayView, IBuildDisplayViewInput } from '../display-view'
 
 const PHONE = '0900000001'
@@ -437,5 +437,89 @@ describe('buildDisplayView - giá gốc và các khoản giảm giá', () => {
       { kind: 'loyaltyPoint', amount: 20000 },
     ])
     expect(money.discount).toBe(30000)
+  })
+})
+
+describe('buildDisplayView - QR xu (TRE-481)', () => {
+  // Payment thật của BE luôn mang `statusCode`; thiếu nó thì `hasPendingPointQr` (dùng bởi
+  // `resolveStaffQrDisplay`) coi như KHÔNG có QR xu đang chờ — khớp `payment-page.tsx`.
+  const pointOrder = {
+    slug: 'order-a',
+    subtotal: 44000,
+    originalSubtotal: 44000,
+    orderItems: [],
+    voucher: null,
+    type: OrderTypeEnum.AT_TABLE,
+    payment: {
+      amount: 44000,
+      qrCode: 'point-qr',
+      paymentMethod: PaymentMethod.POINT,
+      statusCode: paymentStatus.PENDING,
+    },
+  } as unknown as IOrder
+
+  const bankOrder = {
+    ...pointOrder,
+    payment: {
+      amount: 44000,
+      qrCode: 'bank-qr',
+      paymentMethod: PaymentMethod.BANK_TRANSFER,
+      statusCode: paymentStatus.PENDING,
+    },
+  } as unknown as IOrder
+
+  function paymentView(
+    paymentMethod: PaymentMethod,
+    pointPaymentType: PointPaymentType | undefined,
+    order: IOrder | null,
+  ) {
+    return buildDisplayView({
+      ...emptyInput,
+      mode: 'payment',
+      paymentData: {
+        orderSlug: 'order-a',
+        paymentMethod,
+        pointPaymentType,
+        qrCode: '',
+        orderData: order ?? undefined,
+      } as unknown as IPaymentData,
+      apiOrder: order,
+    })
+  }
+
+  it('hiện QR xu và đánh dấu loại point', () => {
+    const view = paymentView(PaymentMethod.POINT, PointPaymentType.QR, pointOrder)
+    expect(view.qr.code).toBe('point-qr')
+    expect(view.qr.kind).toBe('point')
+  })
+
+  it('POINT + qr chưa có mã → đang chờ tạo mã', () => {
+    const view = paymentView(PaymentMethod.POINT, PointPaymentType.QR, {
+      ...pointOrder,
+      payment: undefined,
+    } as unknown as IOrder)
+    expect(view.qr.code).toBe('')
+    expect(view.qr.awaiting).toBe(true)
+  })
+
+  it('POINT kiểu self không bao giờ ở trạng thái chờ mã', () => {
+    const view = paymentView(PaymentMethod.POINT, PointPaymentType.SELF, {
+      ...pointOrder,
+      payment: undefined,
+    } as unknown as IOrder)
+    expect(view.qr.awaiting).toBe(false)
+  })
+
+  // Store CỐ TÌNH không xoá `qrCode` khi thu ngân đổi phương thức (§3.2), nên hai kịch bản
+  // dưới đây tái hiện đúng race đã báo trong review cuối nhánh: QR của phương thức CŨ vẫn
+  // còn trong `paymentData`/`payment` trên server ngay sau khi thu ngân bấm đổi.
+  it('kịch bản A: đơn có QR chuyển khoản, thu ngân bấm Xu → KHÔNG bày QR chuyển khoản dưới nhãn xu', () => {
+    const view = paymentView(PaymentMethod.POINT, PointPaymentType.QR, bankOrder)
+    expect(view.qr.code).toBe('')
+  })
+
+  it('kịch bản B: đơn có QR xu, thu ngân chuyển sang Chuyển khoản → KHÔNG bày QR xu dưới nhãn "quét để trả"', () => {
+    const view = paymentView(PaymentMethod.BANK_TRANSFER, undefined, pointOrder)
+    expect(view.qr.code).toBe('')
   })
 })

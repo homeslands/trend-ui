@@ -1,0 +1,27 @@
+{
+  "pointQrPay": {
+    "title": "Pay order with coins",
+    "scanButton": "Scan QR to pay with coins",
+    "scannerTitle": "Scan coin payment QR",
+    "scannerHint": "Point the camera at the QR on the cashier screen",
+    "scannerSource": "The code is created by staff at the counter",
+    "scannerClose": "Close",
+    "notPointQr": "This is not a coin payment QR",
+    "notPointQrHint": "Scan the coin QR the staff shows you",
+    "amount": "Coins to pay",
+    "orderCode": "Order",
+    "branch": "Branch",
+    "balance": "Current balance",
+    "remaining": "Balance after paying",
+    "insufficientWarning": "Your balance may not be enough for this order",
+    "confirmPay": "Confirm payment",
+    "rescan": "Scan again",
+    "statusCompleted": "This QR has already been paid",
+    "statusCancelled": "This QR has been cancelled, please ask staff for a new one",
+    "loading": "Reading QR…",
+    "confirming": "Paid, confirming your order…",
+    "recorded": "Payment recorded, the order is being processed",
+    "backToCoin": "Back to Coins",
+    "customerOnly": "Only customer accounts can pay with coins"
+  }
+}

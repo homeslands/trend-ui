@@ -367,6 +367,14 @@ const errorCodes: { [key: number]: string } = {
   158006: 'toast.cardPointAlreadyExists',
   158007: 'toast.cardTitleAlreadyExists',
   160201: 'toast.qrTokenIsInvalidOrExpired',
+  160206: 'toast.pointQrNotFound',
+  160207: 'toast.pointQrAlreadyPaid',
+  160208: 'toast.pointQrCancelled',
+  160209: 'toast.pointQrOrderNotPayable',
+  160210: 'toast.pointQrDataRequired',
+  160211: 'toast.pointQrCreateFailed',
+  160212: 'toast.pointQrDataInvalid',
+  160213: 'toast.pointQrDataMismatch',
   160108: 'toast.printerConnectorAlreadyExistsInThisBranch',
   // `trend` khong goi duoc `shared-user` (HTTP 503 - sai lech D9). Ma chung
   // cua moi loi nay tu buoc 2.4, khai song doi voi `terminal-ui`.
@@ -410,6 +418,11 @@ export function showErrorToast(code: number, serverMessage?: string) {
   }
 
   toast.error(i18next.t('toast.requestFailed', { ns: 'toast' }))
+}
+
+/** Key dịch của một mã lỗi nghiệp vụ, cho nơi hiện lỗi ngay trên trang thay vì toast. */
+export function getErrorMessageKey(code: number | undefined): string | undefined {
+  return code == null ? undefined : errorCodes[code]
 }
 
 export function useErrorToast(code: number) {

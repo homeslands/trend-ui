@@ -9,8 +9,8 @@ import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui'
 import { useAutoPrintQRPayment, useAutoPrintTemporaryPayment, useExportPayment, useGetOrderProvisionalBill, useInitiatePayment, useOrderBySlug, usePaymentResolver, useValidateVoucherPaymentMethod } from '@/hooks'
-import { PaymentMethod, paymentStatus, Role, ROUTE, VOUCHER_TYPE } from '@/constants'
-import { calculateCashTender, calculateOrderItemDisplay, calculatePlacedOrderTotals, formatCurrency, getCashAmountDue, loadDataToPrinter, showToast } from '@/utils'
+import { PaymentMethod, paymentStatus, PointPaymentType, Role, ROUTE, VOUCHER_TYPE } from '@/constants'
+import { calculateCashTender, calculateOrderItemDisplay, calculatePlacedOrderTotals, formatCurrency, getApiErrorCode, getCashAmountDue, isPointQrUsable, loadDataToPrinter, showToast } from '@/utils'
 import { ButtonLoading } from '@/components/app/loading'
 import { OrderStatus, OrderTypeEnum } from '@/types'
 import PaymentPageSkeleton from "@/app/client/payment/skeleton/page"
@@ -23,6 +23,8 @@ import { StaffRemoveVoucherWhenPayingDialog } from '@/components/app/dialog';
 import { StaffVoucherListSheetInPayment } from '@/components/app/sheet';
 import { StaffLoyaltyPointSelector, StaffPaymentMethodSelect } from '@/components/app/select';
 import { pickOrderForSlug } from '@/app/system/customer-display/utils'
+import { resolveStaffQrDisplay } from './staff-qr-display'
+import { getInitiateErrorAction } from './initiate-error-action'
 import { useClearPaymentDataOnLeave } from './use-clear-payment-data-on-leave'
 import { useSyncPaymentMethodToStore } from './use-sync-payment-method'
 import { buildOrderSyncSignature } from './order-sync-signature'
@@ -134,7 +136,9 @@ export default function PaymentPage() {
 
   const isPointReady =
     paymentMethod !== PaymentMethod.POINT ||
-    !!(paymentData?.qrToken || paymentData?.transactionId)
+    paymentData?.pointPaymentType === PointPaymentType.QR ||
+    (paymentData?.pointPaymentType === PointPaymentType.SELF &&
+      !!(paymentData?.qrToken || paymentData?.transactionId))
 
   // Tiền khách đưa chỉ để thu ngân thối cho đúng, không gửi API. Bỏ trống thì thanh toán như cũ,
   // đã nhập mà thiếu thì chặn (TRE-479).
@@ -187,6 +191,32 @@ export default function PaymentPage() {
   // Get QR code from Order Flow Store or orderData as fallback
   const qrCode = paymentData?.qrCode || orderData?.payment?.qrCode || ''
   const paymentSlug = orderData?.payment?.slug || ''
+
+  const pointPaymentType = paymentData?.pointPaymentType
+  const isPointQrMode =
+    paymentMethod === PaymentMethod.POINT && pointPaymentType === PointPaymentType.QR
+
+  const qrDisplay = resolveStaffQrDisplay({
+    order: orderData,
+    paymentMethod: paymentMethod as PaymentMethod,
+    pointPaymentType,
+    storeQrCode: paymentData?.qrCode,
+  })
+
+  // Mở lại đơn đang có QR xu chờ quét (reload, quay lại từ danh sách): chọn lại POINT + qr
+  // đúng MỘT lần cho mỗi đơn, để thu ngân thấy lại QR cũ thay vì bấm tạo QR mới (BE sẽ trả
+  // 123008). Chỉ một lần để không giành quyền chọn của thu ngân sau đó (TRE-481).
+  const restoredPointQrSlugRef = useRef<string>('')
+  useEffect(() => {
+    if (!slug || restoredPointQrSlugRef.current === slug) return
+    if (paymentData?.orderSlug !== slug) return
+    if (!isPointQrUsable(orderData)) return
+
+    restoredPointQrSlugRef.current = slug
+    if (!isPointQrMode) {
+      updatePaymentMethod(PaymentMethod.POINT, undefined, undefined, PointPaymentType.QR)
+    }
+  }, [slug, orderData, paymentData?.orderSlug, isPointQrMode, updatePaymentMethod])
 
   const syncedSignatureRef = useRef<string>('')
   const orderSignature = buildOrderSyncSignature(orderData)
@@ -282,6 +312,18 @@ export default function PaymentPage() {
 
   // Start polling when QR code exists and payment is valid, or when payment method is selected
   useEffect(() => {
+    // Đơn có payment POINT mà chưa PAID: hoặc QR xu đang chờ người quét, hoặc khách vừa trả
+    // và đơn đang chờ job chuyển sang PAID. Poll bất kể thu ngân đang chọn gì — kể cả khi
+    // họ vừa bấm đổi sang tiền mặt đúng lúc khách trả (TC12) (TRE-481).
+    if (
+      !isExpired &&
+      orderData?.payment?.paymentMethod === PaymentMethod.POINT &&
+      orderData.status !== OrderStatus.PAID
+    ) {
+      setIsPolling(true)
+      return
+    }
+
     if (
       !isExpired &&
       (paymentMethod === PaymentMethod.BANK_TRANSFER ||
@@ -397,7 +439,7 @@ export default function PaymentPage() {
     }
   }, [isPolling, handlePolling])
 
-  const handleSelectPaymentMethod = (selectedPaymentMethod: PaymentMethod, transactionId?: string, qrToken?: string) => {
+  const handleSelectPaymentMethod = (selectedPaymentMethod: PaymentMethod, transactionId?: string, qrToken?: string, pointPaymentType?: PointPaymentType) => {
     // Lưu method hiện tại để có thể restore nếu validate fail
     setPreviousPaymentMethod(paymentMethod as PaymentMethod)
 
@@ -421,7 +463,7 @@ export default function PaymentPage() {
         { slug: voucher.slug, paymentMethod: selectedPaymentMethod },
         {
           onSuccess: () => {
-            updatePaymentMethod(selectedPaymentMethod, transactionId, qrToken)
+            updatePaymentMethod(selectedPaymentMethod, transactionId, qrToken, pointPaymentType)
             setPendingPaymentMethod(undefined)
             setPreviousPaymentMethod(undefined)
             setIsLoading(false)
@@ -434,11 +476,19 @@ export default function PaymentPage() {
         }
       )
     } else {
-      updatePaymentMethod(selectedPaymentMethod, transactionId, qrToken)
+      updatePaymentMethod(selectedPaymentMethod, transactionId, qrToken, pointPaymentType)
       setPendingPaymentMethod(undefined)
       setPreviousPaymentMethod(undefined)
       setIsLoading(false)
     }
+  }
+
+  const handleInitiateError = (error: unknown) => {
+    const code = getApiErrorCode(error)
+    const action = getInitiateErrorAction(code)
+    if (action.refetch) refetchOrder()
+    if (action.poll) setIsPolling(true)
+    setIsLoading(false)
   }
 
   const handleConfirmPayment = () => {
@@ -465,9 +515,7 @@ export default function PaymentPage() {
               setIsLoading(false)
             }
           },
-          onError: () => {
-            setIsLoading(false)
-          }
+          onError: handleInitiateError,
         },
       )
     } else if (paymentMethod === PaymentMethod.CASH) {
@@ -480,9 +528,7 @@ export default function PaymentPage() {
             clearPaymentData()
             navigate(`${ROUTE.ORDER_SUCCESS}/${slug}`)
           },
-          onError: () => {
-            setIsLoading(false)
-          }
+          onError: handleInitiateError,
         },
       )
     } else if (paymentMethod === PaymentMethod.CREDIT_CARD) {
@@ -493,9 +539,25 @@ export default function PaymentPage() {
             setIsPolling(true)
             refetchOrder()
           },
-          onError: () => {
-            setIsLoading(false)
-          }
+          onError: handleInitiateError,
+        },
+      )
+    } else if (paymentMethod === PaymentMethod.POINT && paymentData?.pointPaymentType === PointPaymentType.QR) {
+      initiatePayment(
+        { orderSlug: slug, paymentMethod, pointPaymentType: PointPaymentType.QR },
+        {
+          onSuccess: (data) => {
+            if (data.result.qrCode && data.result.qrCode.trim() !== '') {
+              updateQrCode(data.result.qrCode)
+              qrCodeSetRef.current = true
+            }
+            // Chưa ai trả: đơn vẫn pending tới khi khách quét, nên chỉ hiện QR và poll.
+            setIsPolling(true)
+            // Chỉ tắt loading SAU KHI order mới (với QR) đã về, không tắt ngay: tắt sớm để lộ
+            // nút "Tạo QR" một nhịp, bấm lần nữa sẽ gặp 123008 (đơn đã có QR).
+            refetchOrder().finally(() => setIsLoading(false))
+          },
+          onError: handleInitiateError,
         },
       )
     } else if (paymentMethod === PaymentMethod.POINT) {
@@ -505,6 +567,7 @@ export default function PaymentPage() {
           paymentMethod,
           membershipCard: paymentData?.qrToken ? undefined : paymentData?.transactionId,
           qrToken: paymentData?.qrToken || undefined,
+          pointPaymentType: PointPaymentType.SELF,
         },
         {
           onSuccess: () => {
@@ -513,9 +576,7 @@ export default function PaymentPage() {
             clearPaymentData()
             navigate(`${ROUTE.ORDER_SUCCESS}/${slug}`)
           },
-          onError: () => {
-            setIsLoading(false)
-          }
+          onError: handleInitiateError,
         },
       )
     }
@@ -947,7 +1008,9 @@ export default function PaymentPage() {
               defaultMethod={paymentMethod as PaymentMethod}
               disabledMethods={disabledMethods}
               disabledReasons={reasonMap}
-              qrCode={hasValidPaymentAndQr ? qrCode : ''}
+              qrCode={qrDisplay.qrCode}
+              qrVariant={qrDisplay.variant}
+              pointPaymentType={paymentData?.pointPaymentType}
               total={order.result ? order.result.subtotal : 0}
               onSubmit={handleSelectPaymentMethod}
               initialQrToken={paymentData?.qrToken}
@@ -994,36 +1057,49 @@ export default function PaymentPage() {
             paymentMethod === PaymentMethod.CREDIT_CARD ||
             paymentMethod === PaymentMethod.POINT) && (
               <div className="flex gap-2 justify-end">
-                {/* Chỉ hiển thị nếu là BANK_TRANSFER và có QR */}
-                {hasValidPaymentAndQr && paymentMethod === PaymentMethod.BANK_TRANSFER ? (
+                {/* Chỉ hiển thị nếu có QR (chuyển khoản hoặc xu) */}
+                {qrDisplay.variant ? (
                   <>
-                    <DownloadQrCode qrCode={qrCode} slug={slug} />
-                    <Button
-                      disabled={isDisabled || isPendingExportPayment}
-                      className="w-fit"
-                      onClick={handleExportPayment}
-                    >
-                      {isPendingExportPayment && <ButtonLoading />}
-                      {t('paymentMethod.exportPayment')}
-                    </Button>
-                    <Button
-                      variant="outline"
-                      disabled={isDisabled || isPendingAutoPrintQRPayment}
-                      className="w-fit"
-                      onClick={() => handleAutoPrintQRPayment()}
-                    >
-                      {isPendingAutoPrintQRPayment && <ButtonLoading />}
-                      {t('paymentMethod.autoPrintQRPayment')}
-                    </Button>
+                    <DownloadQrCode qrCode={qrDisplay.qrCode} slug={slug} />
+                    {qrDisplay.variant === 'bank-transfer' && (
+                      <>
+                        <Button
+                          disabled={isDisabled || isPendingExportPayment}
+                          className="w-fit"
+                          onClick={handleExportPayment}
+                        >
+                          {isPendingExportPayment && <ButtonLoading />}
+                          {t('paymentMethod.exportPayment')}
+                        </Button>
+                        <Button
+                          variant="outline"
+                          disabled={isDisabled || isPendingAutoPrintQRPayment}
+                          className="w-fit"
+                          onClick={() => handleAutoPrintQRPayment()}
+                        >
+                          {isPendingAutoPrintQRPayment && <ButtonLoading />}
+                          {t('paymentMethod.autoPrintQRPayment')}
+                        </Button>
+                      </>
+                    )}
                   </>
                 ) : (
                   <Button
-                    disabled={isDisabled || isPendingInitiatePayment || !isPointReady || isCashShortage}
+                    disabled={
+                      isDisabled ||
+                      isPendingInitiatePayment ||
+                      !isPointReady ||
+                      isCashShortage ||
+                      // POINT+qr riêng: isPendingInitiatePayment tắt ngay khi request settle,
+                      // TRƯỚC KHI refetchOrder() (đợi order mang QR mới) xong — khoá thêm bằng
+                      // isLoading cho tới lúc đó để tránh bấm lần hai ra 123008 (TRE-481 #6).
+                      (isPointQrMode && isLoading)
+                    }
                     className="w-fit"
                     onClick={handleConfirmPayment}
                   >
                     {isPendingInitiatePayment && <ButtonLoading />}
-                    {t('paymentMethod.confirmPayment')}
+                    {isPointQrMode ? t('paymentMethod.createPointQr') : t('paymentMethod.confirmPayment')}
                   </Button>
                 )}
 
