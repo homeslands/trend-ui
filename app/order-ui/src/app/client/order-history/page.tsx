@@ -18,6 +18,7 @@ import {
 import { useExportPublicOrderInvoice, useIsMobile, useOrderBySlug } from '@/hooks'
 import { PaymentMethod, publicFileURL, ROUTE, VOUCHER_TYPE } from '@/constants'
 import PaymentStatusBadge from '@/components/app/badge/payment-status-badge'
+import { PointPaymentPayer } from '@/components/app/payment'
 import { calculateOrderItemDisplay, calculatePlacedOrderTotals, capitalizeFirstLetter, formatCurrency, showToast } from '@/utils'
 import { OrderStatus, OrderTypeEnum } from '@/types'
 import { InvoiceTemplate } from '../public-order-detail/components'
@@ -288,9 +289,15 @@ const cartTotals = calculatePlacedOrderTotals(displayItems, voucher, deliveryFee
                             )}
                           {orderInfo?.payment.paymentMethod ===
                             PaymentMethod.POINT && (
-                              <span className="italic">
-                                {t('paymentMethod.point')}
-                              </span>
+                              <div className="flex flex-col gap-1">
+                                <span className="italic">
+                                  {t('paymentMethod.point')}
+                                </span>
+                                <PointPaymentPayer
+                                  payment={orderInfo?.payment}
+                                  ownerSlug={orderInfo?.owner?.slug}
+                                />
+                              </div>
                             )}
                           {orderInfo?.payment.paymentMethod ===
                             PaymentMethod.CREDIT_CARD && (

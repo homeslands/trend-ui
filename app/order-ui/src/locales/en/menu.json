@@ -460,7 +460,10 @@
     "waitingRfid": "Waiting for RFID scan...",
     "rfidInstruction": "Hold RFID card in front of the reader",
     "qrTokenReady": "QR scanned",
-    "rescanQr": "Rescan"
+    "rescanQr": "Rescan",
+    "payer": "Paid by",
+    "paidByOther": "Paid for you",
+    "paidAt": "Paid at"
   },
   "table": {
     "title": "Table list"

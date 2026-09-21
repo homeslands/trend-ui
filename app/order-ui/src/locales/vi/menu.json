@@ -462,7 +462,10 @@
     "waitingRfid": "Đang chờ quét thẻ RFID...",
     "rfidInstruction": "Đưa thẻ RFID vào đầu đọc",
     "qrTokenReady": "Đã quét QR",
-    "rescanQr": "Quét lại"
+    "rescanQr": "Quét lại",
+    "payer": "Người trả",
+    "paidByOther": "Trả hộ",
+    "paidAt": "Thời điểm trả"
   },
   "table": {
     "title": "Danh sách bàn"

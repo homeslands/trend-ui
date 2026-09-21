@@ -22,6 +22,7 @@ import {
 } from '@/components/ui'
 import { calculateOrderItemDisplay, calculatePlacedOrderTotals, capitalizeFirstLetter, formatCurrency, loadDataToPrinter, showToast } from '@/utils'
 import { OrderStatusBadge, PaymentStatusBadge } from '../badge'
+import { PointPaymentPayer } from '../payment'
 import { PaymentMethod, VOUCHER_TYPE } from '@/constants'
 
 interface IOrderHistoryDetailSheetProps {
@@ -225,7 +226,17 @@ export default function OrderHistoryDetailSheet({
                                   <span>{t('paymentMethod.transactionId')}: {orderDetail?.payment?.transactionId}</span>
                                 </div>}
                               {orderDetail?.payment.paymentMethod ===
-                                PaymentMethod.POINT && <span>{t('paymentMethod.point')}</span>}
+                                PaymentMethod.POINT && (
+                                  <div className="flex flex-col gap-1">
+                                    <span className="italic">
+                                      {t('paymentMethod.point')}
+                                    </span>
+                                    <PointPaymentPayer
+                                      payment={orderDetail?.payment}
+                                      ownerSlug={orderDetail?.owner?.slug}
+                                    />
+                                  </div>
+                                )}
                             </>
                           ) : (
                             <span className="text-sm text-muted-foreground">

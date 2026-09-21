@@ -20,6 +20,7 @@ import { PaymentMethod, publicFileURL, ROUTE, VOUCHER_TYPE } from '@/constants'
 import PaymentStatusBadge from '@/components/app/badge/payment-status-badge'
 import { formatCurrency, showToast } from '@/utils'
 import { ProgressBar } from '@/components/app/progress'
+import { PointPaymentPayer } from '@/components/app/payment'
 import { OrderStatus, OrderTypeEnum } from '@/types'
 import { InvoiceTemplate } from './components'
 
@@ -246,9 +247,15 @@ export default function PublicOrderDetailPage() {
                                                         )}
                                                     {orderInfo?.payment.paymentMethod ===
                                                         PaymentMethod.POINT && (
-                                                            <span className="italic">
-                                                                {t('paymentMethod.point')}
-                                                            </span>
+                                                            <div className="flex flex-col gap-1">
+                                                                <span className="italic">
+                                                                    {t('paymentMethod.point')}
+                                                                </span>
+                                                                <PointPaymentPayer
+                                                                    payment={orderInfo?.payment}
+                                                                    ownerSlug={orderInfo?.owner?.slug}
+                                                                />
+                                                            </div>
                                                         )}
                                                 </>
                                             )}
