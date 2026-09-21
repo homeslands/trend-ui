@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
+import moment from 'moment'
 import { render, screen } from '@testing-library/react'
 
 import { IOrder, IPayment } from '@/types'
@@ -14,7 +15,9 @@ function payment(overrides: Partial<IPayment> = {}) {
     paymentMethod: 'point',
     pointPaymentQr: {
       status: 'completed',
-      paidAt: '2026-09-21T03:50:05.000Z',
+      // Không có hậu tố Z: moment đọc theo giờ máy nên khẳng định dưới đây đúng ở mọi múi
+      // giờ — CI chạy UTC còn máy dev ở UTC+7 (xem test kế: mốc UTC vẫn được đổi về giờ máy).
+      paidAt: '2026-09-21T10:50:05',
       paidBy: { slug: 'c8f64dd8f8', phonenumber: '0384940597', firstName: 'nhựt', lastName: 'sin' },
     },
     ...overrides,
@@ -33,6 +36,15 @@ describe('PointPaymentPayer', () => {
     // Số điện thoại đứng sau nhãn trong cùng một dòng nên khớp theo chuỗi con
     expect(screen.getByText(/0384940597/)).toBeInTheDocument()
     expect(screen.getByTestId('point-payment-paid-at')).toHaveTextContent('10:50 21/09/2026')
+  })
+
+  it('mốc thời gian UTC của BE → đổi sang giờ máy người xem', () => {
+    const p = payment()
+    p.pointPaymentQr!.paidAt = '2026-09-21T03:50:05.000Z'
+    renderPayer(p, 'owner-a')
+
+    const expected = moment('2026-09-21T03:50:05.000Z').format('HH:mm DD/MM/YYYY')
+    expect(screen.getByTestId('point-payment-paid-at')).toHaveTextContent(expected)
   })
 
   it('người trả không phải chủ đơn → gắn nhãn trả hộ', () => {
