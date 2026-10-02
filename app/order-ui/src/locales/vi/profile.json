@@ -249,7 +249,9 @@
       "passwordRequired": "Mật khẩu không được để trống",
       "confirm": "Xóa tài khoản",
       "proceed": "Tiếp tục",
-      "cancel": "Hủy"
+      "cancel": "Hủy",
+      "cooldownNotice": "Sau khi xoá, số điện thoại này không thể dùng để đăng ký tài khoản mới trong 30 ngày.",
+      "cooldownTitle": "Khoá đăng ký lại 30 ngày"
     }
   }
 }

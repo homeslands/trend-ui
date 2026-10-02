@@ -257,7 +257,9 @@
       "passwordRequired": "Password is required",
       "confirm": "Delete Account",
       "proceed": "Proceed",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "cooldownNotice": "After deletion, this phone number cannot be used to register a new account for 30 days.",
+      "cooldownTitle": "30-day registration lock"
     }
   }
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Trash2, AlertTriangle, ChevronDown, ChevronUp } from 'lucide-react'
+import { Trash2, AlertTriangle, ChevronDown, ChevronUp, CalendarClock } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 
 import {
@@ -97,6 +97,23 @@ export default function DeleteAccountDialog() {
         </DialogHeader>
 
         <div className="flex min-h-0 flex-col gap-4 overflow-y-auto py-4">
+          {/* Khoá đăng ký lại: hệ quả kéo dài sau khi xoá nên để NGOÀI khối cảnh báo thu gọn
+              được — khối đó tự đóng khi khách bấm vào ô nhập, lúc họ cần biết điều này nhất. */}
+          <div
+            data-testid="delete-account-cooldown"
+            className="flex items-start gap-3 rounded-lg border border-amber-500/40 bg-amber-50 p-3 dark:bg-amber-500/10"
+          >
+            <CalendarClock className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+            <div className="flex flex-col gap-0.5">
+              <span className="text-sm font-semibold text-amber-700 dark:text-amber-500">
+                {t('profile.deleteAccount.cooldownTitle')}
+              </span>
+              <span className="text-sm text-muted-foreground">
+                {t('profile.deleteAccount.cooldownNotice')}
+              </span>
+            </div>
+          </div>
+
           {/* Warning section — collapsible on mobile */}
           <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 sm:p-4">
             <Button
