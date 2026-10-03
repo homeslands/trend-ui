@@ -375,6 +375,7 @@ const errorCodes: { [key: number]: string } = {
   160211: 'toast.pointQrCreateFailed',
   160212: 'toast.pointQrDataInvalid',
   160213: 'toast.pointQrDataMismatch',
+  160301: 'toast.registerBlockedAfterDeletion',
   160108: 'toast.printerConnectorAlreadyExistsInThisBranch',
   // `trend` khong goi duoc `shared-user` (HTTP 503 - sai lech D9). Ma chung
   // cua moi loi nay tu buoc 2.4, khai song doi voi `terminal-ui`.
@@ -405,7 +406,39 @@ export function showToast(message: string) {
  * Bản dịch vẫn được ưu tiên: `serverMessage` thường là tiếng Anh và mang giọng
  * kỹ thuật, chỉ dùng khi không còn gì tốt hơn.
  */
+/** Số điện thoại bị khoá đăng ký lại sau khi xoá tài khoản (TRE-484). */
+export const REGISTER_BLOCKED_AFTER_DELETION = 160301
+
+/** Mốc hết khoá trong message của BE, dạng "...until 02/11/2026 08:32". */
+const BLOCKED_UNTIL_PATTERN = /(\d{1,2}\/\d{1,2}\/\d{4}(?:[ ,]+\d{1,2}:\d{2})?)/
+
+export function extractBlockedUntilDate(serverMessage?: string): string | undefined {
+  return serverMessage?.match(BLOCKED_UNTIL_PATTERN)?.[1]
+}
+
+/**
+ * Câu lỗi cần dữ liệu nằm trong message của BE thay vì một chuỗi dịch cố định.
+ * 160301 kèm mốc hết khoá — bỏ mốc đó đi thì khách không biết bao giờ đăng ký lại được,
+ * mà giữ nguyên message của BE thì khách Việt đọc câu tiếng Anh.
+ */
+export function getDynamicErrorMessage(
+  code: number,
+  serverMessage?: string,
+): string | undefined {
+  if (code !== REGISTER_BLOCKED_AFTER_DELETION) return undefined
+  const until = extractBlockedUntilDate(serverMessage)
+  return until
+    ? i18next.t('toast.registerBlockedAfterDeletionUntil', { ns: 'toast', date: until })
+    : i18next.t('toast.registerBlockedAfterDeletion', { ns: 'toast' })
+}
+
 export function showErrorToast(code: number, serverMessage?: string) {
+  const dynamicMessage = getDynamicErrorMessage(code, serverMessage)
+  if (dynamicMessage) {
+    toast.error(dynamicMessage)
+    return
+  }
+
   const messageKey = errorCodes[code]
   if (messageKey) {
     toast.error(i18next.t(messageKey, { ns: 'toast' }))

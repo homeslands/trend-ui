@@ -495,6 +495,8 @@
     "voucherNotFoundFromQrCode": "No voucher found for this QR code",
     "voucherAlreadyApplied": "This voucher is already applied to the order",
     "atLeastOneProductMustBeAppliedToVoucher": "The cart must contain at least one product eligible for this voucher.",
-    "revealedOnCustomerDisplay": "Customer display is showing full details for {{seconds}} seconds"
+    "revealedOnCustomerDisplay": "Customer display is showing full details for {{seconds}} seconds",
+    "registerBlockedAfterDeletion": "This phone number is blocked from registering because its previous account was deleted. Please try again 30 days after the deletion.",
+    "registerBlockedAfterDeletionUntil": "This phone number is blocked from registering because its previous account was deleted. You can register again after {{date}}."
   }
 }

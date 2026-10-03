@@ -73,7 +73,11 @@ export const RegisterPhoneForm = () => {
           }
 
           if (statusCode) {
-            showErrorToast(statusCode)
+            // Truyền cả message: 160301 (khoá đăng ký sau khi xoá) mang mốc hết khoá trong đó
+            showErrorToast(
+              statusCode,
+              (error as AxiosError<IApiErrorResponse>).response?.data?.message,
+            )
             return
           }
 
