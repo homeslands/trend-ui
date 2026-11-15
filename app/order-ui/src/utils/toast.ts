@@ -304,6 +304,7 @@ const errorCodes: { [key: number]: string } = {
   1010033: 'toast.requireCustomPrice',
   1010036: 'toast.invalidCustomQuantity',
   1010037: 'toast.cannotAddItemToAnOrderContainsCustomPriceProduct',
+  1010039: 'toast.orderCannotBeCompleted',
   115010: 'toast.productHasRelation',
   123005: 'toast.initiatePublicPaymentDenied',
   143411: 'toast.userMustBeCustomer',

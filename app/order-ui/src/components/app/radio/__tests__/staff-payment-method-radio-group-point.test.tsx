@@ -77,7 +77,7 @@ describe('StaffPaymentMethodRadioGroup - kiểu trả xu', () => {
   it('chuyển từ phương thức khác sang Xu, chưa chọn kiểu con → onSubmit(POINT, undefined, undefined, undefined), không mở dialog quét', async () => {
     const { onSubmit } = renderGroup({ defaultValue: PaymentMethod.BANK_TRANSFER })
 
-    await userEvent.click(screen.getByRole('radio', { name: 'paymentMethod.coin' }))
+    await userEvent.click(screen.getByRole('radio', { name: 'order.point' }))
 
     expect(onSubmit).toHaveBeenLastCalledWith(PaymentMethod.POINT, undefined, undefined, undefined)
     expect(screen.queryByTestId('scan-dialog')).not.toBeInTheDocument()
@@ -89,7 +89,7 @@ describe('StaffPaymentMethodRadioGroup - kiểu trả xu', () => {
       pointPaymentType: PointPaymentType.SELF,
     })
 
-    await userEvent.click(screen.getByRole('radio', { name: 'paymentMethod.coin' }))
+    await userEvent.click(screen.getByRole('radio', { name: 'order.point' }))
 
     expect(onSubmit).toHaveBeenLastCalledWith(PaymentMethod.POINT, undefined, undefined, PointPaymentType.SELF)
     expect(screen.getByTestId('scan-dialog')).toBeInTheDocument()

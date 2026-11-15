@@ -412,6 +412,8 @@
     "conflict": "Data has been changed, please, refresh the page to get latest data",
     "policyValueMustBeInteger": "Value must be integer",
     "callCustomerToGetOrderSuccess": "Call customer to get order successfully",
+    "completeOrderSuccess": "Order completed successfully",
+    "orderCannotBeCompleted": "Only paid or shipping orders can be completed",
     "receiverNotFound": "Receiver not found",
     "voucherForUserGroupAlreadyExists": "Voucher already exists in user group",
     "applyVoucherForUserGroupSuccess": "Apply voucher to user group successfully",

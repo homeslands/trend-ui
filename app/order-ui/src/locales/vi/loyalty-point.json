@@ -1,5 +1,9 @@
 {
     "loyaltyPoint": {
+        "usePoints": "Dùng điểm",
+        "collapse": "Thu gọn",
+        "usedPointsShort": "Đã dùng {{points}} điểm",
+        "removeUsedPoints": "Bỏ",
         "title": "Điểm tích lũy",
         "searchByPhoneNumber": "Nhập số điện thoại",
         "searchByPhoneNumberPlaceholder": "Nhập số điện thoại",

@@ -23,18 +23,21 @@ export default function PointPaymentTypeOptions({ value, disabled, onChange }: P
   ]
 
   return (
-    <div className="flex flex-wrap gap-2">
+    // Lưới 2 cột: hai nút rộng bằng nhau, thẳng hàng với lưới ô phương thức phía trên.
+    // Nhãn dài thì xuống dòng trong nút thay vì làm nút phình ra lệch nhau.
+    <div className="grid grid-cols-2 gap-2">
       {options.map(({ type, icon: Icon, label }) => (
         <Button
           key={type}
           type="button"
           size="sm"
+          className="px-2 py-1.5 w-full h-auto whitespace-normal min-h-9"
           variant={value === type ? 'default' : 'outline'}
           aria-pressed={value === type}
           disabled={disabled}
           onClick={() => onChange(type)}
         >
-          <Icon className="w-4 h-4" />
+          <Icon className="w-4 h-4 shrink-0" />
           {label}
         </Button>
       ))}

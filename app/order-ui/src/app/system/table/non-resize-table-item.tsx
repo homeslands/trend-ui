@@ -37,26 +37,25 @@ export default function NonResizableTableItem({
           : 'bg-background hover:scale-105 hover:ring-2 hover:ring-primary/50'
           } `}
       >
-        <div className="flex flex-col gap-2 items-center">
-          <div className="flex gap-2 items-center">
-            {/* <div className={`w-2 h-3/5 rounded-full ${getStatusColor()}`} /> */}
-            <div className="flex flex-col gap-2 items-center">
-              <div className={`w-2/3 h-2 rounded-full ${getStatusColor()}`} />
-              <div
-                className={`flex justify-center items-center rounded-md cursor-pointer min-w-[3rem] sm:min-w-[6rem] min-h-[2rem] sm:min-h-[4rem] ${getStatusColor()}`}
+        {/* Bàn vuông 4 ghế: ghế trái/phải cạnh mặt bàn, ghế trên/dưới trong cột giữa */}
+        <div className="flex gap-2 justify-center items-center">
+          <div className={`w-2 h-8 sm:h-12 rounded-full ${getStatusColor()}`} />
+          <div className="flex flex-col gap-2 items-center">
+            <div className={`w-2/3 h-2 rounded-full ${getStatusColor()}`} />
+            <div
+              className={`flex justify-center items-center rounded-md cursor-pointer w-12 h-12 sm:w-20 sm:h-20 ${getStatusColor()}`}
+            >
+              {/* Số bàn ngay trên mặt bàn: chữ trắng trên bàn đã đặt (nền vàng), chữ đậm trên
+                  bàn trống (nền xám nhạt, chữ trắng sẽ chìm). Tên dài (vd "VIP 1") thì cắt bớt. */}
+              <span
+                className={`px-1 max-w-full text-sm font-bold truncate sm:text-lg ${table.status === TableStatus.RESERVED ? 'text-white' : 'text-foreground'}`}
               >
-                {/* <span className="flex justify-center items-center p-1 w-7 h-7 text-sm font-medium bg-white rounded-full text-muted-foreground">
-                  {table.name}
-                </span> */}
-              </div>
-
-              <div className={`w-2/3 h-2 rounded-full ${getStatusColor()}`} />
+                {table.name}
+              </span>
             </div>
-            {/* <div className={`w-2 h-3/5 rounded-full ${getStatusColor()}`} /> */}
+            <div className={`w-2/3 h-2 rounded-full ${getStatusColor()}`} />
           </div>
-          <span className="text-sm font-medium text-muted-foreground">
-            {table.name}
-          </span>
+          <div className={`w-2 h-8 sm:h-12 rounded-full ${getStatusColor()}`} />
         </div>
       </div>
     </div>

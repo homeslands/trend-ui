@@ -1,12 +1,13 @@
 import { Coins, CreditCard, CircleDollarSign, CoinsIcon, Smartphone } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { useEffect, useRef, useState, useCallback, useMemo, Fragment } from 'react'
+import { useEffect, useRef, useState, useCallback, useMemo, Fragment, type ReactNode } from 'react'
 
 import { RadioGroup, RadioGroupItem, Label, Input, Button } from '@/components/ui'
 import { PaymentMethod, PointPaymentType, Role, VOUCHER_PAYMENT_METHOD } from '@/constants'
+import { cn } from '@/lib/utils'
 import { useUserStore } from '@/stores'
 import { useGetUserBalance } from '@/hooks'
-import { formatCurrency, showToast } from '@/utils'
+import { formatCurrency, isPaymentMethodAllowedForRole, showToast } from '@/utils'
 import { IOrder, IUserInfo } from '@/types'
 import { ScanRFIDCustomerDialog } from '@/components/app/dialog'
 import PointPaymentTypeOptions from './point-payment-type-options'
@@ -38,6 +39,12 @@ export default function StaffPaymentMethodRadioGroup({
   const { t } = useTranslation('menu')
   const { t: tProfile } = useTranslation('profile')
   const { userInfo } = useUserStore()
+  // Tiền mặt / thẻ chỉ dành cho nhân viên cầm tiền tại quầy: khách không có, Waiter cũng không
+  // (BE chặn — FORBIDDEN_PAYMENT_METHODS_BY_ROLE). Ẩn hẳn thay vì để chọn rồi bị từ chối.
+  const isStaffUser = !!userInfo && userInfo.role.name !== Role.CUSTOMER
+  const canUseCash = isStaffUser && isPaymentMethodAllowedForRole(userInfo?.role.name, PaymentMethod.CASH)
+  const canUseCreditCard =
+    isStaffUser && isPaymentMethodAllowedForRole(userInfo?.role.name, PaymentMethod.CREDIT_CARD)
 
   const { data: balanceData } = useGetUserBalance(
     order?.owner?.slug,
@@ -68,7 +75,7 @@ export default function StaffPaymentMethodRadioGroup({
   const getAvailablePaymentMethods = useCallback(() => {
     const methods = [PaymentMethod.BANK_TRANSFER]
 
-    if (userInfo && userInfo.role.name !== Role.CUSTOMER) {
+    if (canUseCash) {
       methods.push(PaymentMethod.CASH)
     }
 
@@ -77,7 +84,7 @@ export default function StaffPaymentMethodRadioGroup({
       methods.push(PaymentMethod.POINT)
     }
 
-    if (userInfo && userInfo.role.name !== Role.CUSTOMER) {
+    if (canUseCreditCard) {
       methods.push(PaymentMethod.CREDIT_CARD)
     }
 
@@ -87,7 +94,7 @@ export default function StaffPaymentMethodRadioGroup({
     }
 
     return methods
-  }, [userInfo, disabledMethods])
+  }, [userInfo, canUseCash, canUseCreditCard, disabledMethods])
 
   // Get supported payment methods from voucher
   const getSupportedPaymentMethods = useCallback(() => {
@@ -296,7 +303,7 @@ export default function StaffPaymentMethodRadioGroup({
   }
 
   const renderPointDetails = () => (
-    <div className="flex flex-col gap-2 ml-6">
+    <div className="flex flex-col gap-2">
       <PointPaymentTypeOptions
         value={pointPaymentType}
         disabled={!isPaymentMethodSupported(PaymentMethod.POINT)}
@@ -379,7 +386,7 @@ export default function StaffPaymentMethodRadioGroup({
               </Label>
             </div>
           </div>
-          {userInfo && userInfo.role.name !== Role.CUSTOMER && (
+          {canUseCreditCard && (
             <div className="flex items-center space-x-2">
               <div className="flex flex-col gap-2">
                 <div className="flex items-center space-x-2">
@@ -414,7 +421,7 @@ export default function StaffPaymentMethodRadioGroup({
             </div>
 
           )}
-          {userInfo && userInfo.role.name !== Role.CUSTOMER && (
+          {canUseCash && (
             <div className="flex items-center space-x-2">
               <RadioGroupItem value={PaymentMethod.CASH} id="r4" />
               <div className={`flex gap-1 items-center pl-2 ${isPaymentMethodSupported(PaymentMethod.CASH)
@@ -486,116 +493,84 @@ export default function StaffPaymentMethodRadioGroup({
     )
   }
 
+  const activeMethod = defaultValue || selectedPaymentMethod || ''
+
+  // Một ô phương thức dạng thẻ (lưới 2 cột). Phương thức không hợp voucher vẫn bấm được
+  // (mờ đi + lý do) vì chọn nó là mở luồng gỡ voucher ở trang thanh toán.
+  const renderMethodTile = (
+    method: PaymentMethod,
+    id: string,
+    icon: ReactNode,
+    label: string,
+    extra?: ReactNode,
+  ) => {
+    const supported = isPaymentMethodSupported(method)
+    const active = activeMethod === method
+    return (
+      <Label
+        key={method}
+        htmlFor={id}
+        className={cn(
+          'flex relative gap-2 items-start p-3 rounded-lg border cursor-pointer transition-colors min-h-14',
+          'has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary/50',
+          active ? 'border-primary bg-primary/5 ring-1 ring-primary' : 'border-input hover:bg-muted/50',
+          !supported && 'opacity-60',
+        )}
+      >
+        <RadioGroupItem value={method} id={id} aria-label={label} className="sr-only" />
+        <span className={cn('mt-0.5 shrink-0', active ? 'text-primary' : 'text-muted-foreground')}>{icon}</span>
+        <span className="flex flex-col gap-0.5 min-w-0">
+          <span className="text-sm font-semibold leading-tight">{label}</span>
+          {!supported && (
+            <span className="text-xs font-normal text-orange-600">
+              {disabledReasons?.[method] || t('paymentMethod.voucherNotSupport')}
+            </span>
+          )}
+          {extra}
+        </span>
+      </Label>
+    )
+  }
+
   return (
     <Fragment>
     <RadioGroup
-      value={defaultValue || selectedPaymentMethod || ''}
-      className="gap-6 min-w-full"
+      value={activeMethod}
+      className="grid grid-cols-2 gap-2"
       onValueChange={handlePaymentMethodChange}
+      aria-label={t('paymentMethod.title')}
     >
-      <div className="flex items-center space-x-2">
-        <RadioGroupItem value={PaymentMethod.BANK_TRANSFER} id="r2" />
-        <div className={`flex gap-1 items-center pl-2 ${isPaymentMethodSupported(PaymentMethod.BANK_TRANSFER)
-          ? 'text-muted-foreground'
-          : 'text-muted-foreground/50'
-          }`}>
-          <Label htmlFor="r2" className={`flex gap-1 items-center ${!isPaymentMethodSupported(PaymentMethod.BANK_TRANSFER) ? 'opacity-50' : ''
-            }`}>
-            <Smartphone size={20} />
-            {t('paymentMethod.bankTransfer')}
-            {!isPaymentMethodSupported(PaymentMethod.BANK_TRANSFER) && (
-              <span className="ml-1 text-xs text-orange-500">({t('paymentMethod.voucherNotSupport')})</span>
-            )}
-          </Label>
-        </div>
-      </div>
-      {userInfo && userInfo.role.name !== Role.CUSTOMER && (
-        <div className="flex items-center space-x-2">
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center space-x-2">
-              <RadioGroupItem value={PaymentMethod.CREDIT_CARD} id="r3" />
-              <div className={`flex gap-1 items-center ${isPaymentMethodSupported(PaymentMethod.CREDIT_CARD)
-                ? 'text-muted-foreground'
-                : 'text-muted-foreground/50'
-                }`}>
-                <Label htmlFor="r3" className={`flex gap-1 items-center ${!isPaymentMethodSupported(PaymentMethod.CREDIT_CARD) ? 'opacity-50' : ''
-                  }`}>
-                  <CreditCard size={20} />
-                  {t('paymentMethod.creditCard')}
-                  {!isPaymentMethodSupported(PaymentMethod.CREDIT_CARD) && (
-                    <span className="ml-1 text-xs text-orange-500">({t('paymentMethod.voucherNotSupport')})</span>
-                  )}
-                </Label>
-              </div>
-            </div>
-            {selectedPaymentMethod === PaymentMethod.CREDIT_CARD && (
-              <Input
-                type="text"
-                placeholder={t('paymentMethod.creditCardTransactionIdPlaceholder')}
-                className="ml-6 w-full h-9 text-sm"
-                value={creditCardTransactionId}
-                onChange={(e) => handleTransactionIdChange(e.target.value)}
-                disabled={!isPaymentMethodSupported(PaymentMethod.CREDIT_CARD)}
-              />
-            )}
-          </div>
-        </div>
-      )}
-      {userInfo && userInfo.role.name !== Role.CUSTOMER && (
-        <div className="flex items-center space-x-2">
-          <RadioGroupItem value={PaymentMethod.CASH} id="r4" />
-          <div className={`flex gap-1 items-center pl-2 ${isPaymentMethodSupported(PaymentMethod.CASH)
-            ? 'text-muted-foreground'
-            : 'text-muted-foreground/50'
-            }`}>
-            <Label htmlFor="r4" className={`flex gap-1 items-center ${!isPaymentMethodSupported(PaymentMethod.CASH) ? 'opacity-50' : ''
-              }`}>
-              <Coins size={20} />
-              {t('paymentMethod.cash')}
-              {!isPaymentMethodSupported(PaymentMethod.CASH) && (
-                <span className="ml-1 text-xs text-orange-500">({t('paymentMethod.voucherNotSupport')})</span>
-              )}
-            </Label>
-          </div>
-        </div>
-      )}
-      {userInfo && (
-        <div className="flex flex-col space-y-2">
-          <div className="flex space-x-2">
-            <RadioGroupItem
-              value={PaymentMethod.POINT}
-              id="r5"
-              className="mt-[2px]"
-            />
-            <div className="flex flex-col space-x-2">
-              <div className={`flex gap-1 items-center pl-2 ${isPaymentMethodSupported(PaymentMethod.POINT)
-                ? 'text-muted-foreground'
-                : 'text-muted-foreground/50'
-                }`}>
-                <Label htmlFor="r5" className={`flex gap-1 items-center ${!isPaymentMethodSupported(PaymentMethod.POINT) ? 'opacity-50' : ''
-                  }`}>
-                  <CircleDollarSign size={20} />
-                  <span className="flex flex-col">
-                    <span>{t('paymentMethod.coin')}</span>
-                    {!isPaymentMethodSupported(PaymentMethod.POINT) && (
-                      <span className="text-xs text-orange-500">({t('paymentMethod.voucherNotSupport')})</span>
-                    )}
-                  </span>
-                </Label>
-              </div>
-              <span className={`flex gap-1 items-center text-xs font-medium ${isPaymentMethodSupported(PaymentMethod.POINT)
-                ? 'text-primary'
-                : 'text-primary/50'
-                }`}>
-                {tProfile('profile.coinBalance')}: {formatCurrency(balance, '')}
-                <CoinsIcon className="w-4 h-4" />
-              </span>
-            </div>
-          </div>
-          {selectedPaymentMethod === PaymentMethod.POINT && renderPointDetails()}
-        </div>
-      )}
+      {renderMethodTile(PaymentMethod.BANK_TRANSFER, 'r2', <Smartphone size={18} />, t('order.bankTransfer'))}
+      {canUseCreditCard &&
+        renderMethodTile(PaymentMethod.CREDIT_CARD, 'r3', <CreditCard size={18} />, t('order.creditCard'))}
+      {canUseCash && renderMethodTile(PaymentMethod.CASH, 'r4', <Coins size={18} />, t('order.cash'))}
+      {userInfo &&
+        renderMethodTile(
+          PaymentMethod.POINT,
+          'r5',
+          <CircleDollarSign size={18} />,
+          t('order.point'),
+          <span className="flex gap-1 items-center text-xs font-medium text-primary">
+            {tProfile('profile.coinBalance')}: {formatCurrency(balance, '')}
+            <CoinsIcon className="w-3.5 h-3.5" />
+          </span>,
+        )}
     </RadioGroup>
+
+    {/* Phần nhập thêm của phương thức đang chọn nằm dưới lưới, rộng hết khung */}
+    {selectedPaymentMethod === PaymentMethod.CREDIT_CARD && canUseCreditCard && (
+      <Input
+        type="text"
+        placeholder={t('paymentMethod.creditCardTransactionIdPlaceholder')}
+        className="mt-3 w-full h-10 text-sm"
+        value={creditCardTransactionId}
+        onChange={(e) => handleTransactionIdChange(e.target.value)}
+        disabled={!isPaymentMethodSupported(PaymentMethod.CREDIT_CARD)}
+      />
+    )}
+    {selectedPaymentMethod === PaymentMethod.POINT && userInfo && (
+      <div className="mt-3">{renderPointDetails()}</div>
+    )}
     <ScanRFIDCustomerDialog
       isOpen={isScanCardDialogOpen}
       onOpenChange={setIsScanCardDialogOpen}

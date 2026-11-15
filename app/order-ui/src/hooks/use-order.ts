@@ -30,6 +30,7 @@ import {
   getAddressByPlaceId,
   getAddressSuggestions,
   callCustomerToGetOrder,
+  completeOrder,
   getPrinterEvents,
   reprintFailedInvoicePrinterJobs,
   autoPrintQRPayment,
@@ -89,6 +90,14 @@ export const useCallCustomerToGetOrder = () => {
   return useMutation({
     mutationFn: async (slug: string) => {
       return callCustomerToGetOrder(slug)
+    },
+  })
+}
+
+export const useCompleteOrder = () => {
+  return useMutation({
+    mutationFn: async (slug: string) => {
+      return completeOrder(slug)
     },
   })
 }

@@ -140,7 +140,7 @@ export default function SystemMenus({ groupedItems, isLoading }: IMenuProps) {
             {group.items.map((item) => (
               <div
                 key={item.slug}
-                className="flex flex-col justify-between rounded-xl border min-h-[10rem] xl:min-h-[15rem] hover:shadow-2xl transition-all duration-300"
+                className="flex flex-col justify-between rounded-xl border min-h-[10rem] xl:min-h-[15rem]"
               >
                 {/* Image Section with Discount Tag */}
                 <div className="flex flex-col gap-0">

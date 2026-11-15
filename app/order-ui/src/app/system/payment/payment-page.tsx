@@ -4,18 +4,18 @@ import moment from 'moment'
 import Lottie from "lottie-react";
 import { Helmet } from 'react-helmet'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { CircleX, SquareMenu } from 'lucide-react'
+import { ChevronLeft, CircleX, Download, FileDown, FileText, NotebookPen, Printer, SquareMenu } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui'
 import { useAutoPrintQRPayment, useAutoPrintTemporaryPayment, useExportPayment, useGetOrderProvisionalBill, useInitiatePayment, useOrderBySlug, usePaymentResolver, useValidateVoucherPaymentMethod } from '@/hooks'
-import { PaymentMethod, paymentStatus, PointPaymentType, Role, ROUTE, VOUCHER_TYPE } from '@/constants'
-import { calculateCashTender, calculateOrderItemDisplay, calculatePlacedOrderTotals, formatCurrency, getApiErrorCode, getCashAmountDue, isPointQrUsable, loadDataToPrinter, showToast } from '@/utils'
+import { PaymentMethod, paymentStatus, PointPaymentType, Role, ROUTE } from '@/constants'
+import { calculateCashTender, calculateOrderItemDisplay, calculatePlacedOrderTotals, formatCurrency, formatPhoneNumber, getApiErrorCode, getCashAmountDue, isPointQrUsable, isWalkInCustomer, loadDataToPrinter, showToast } from '@/utils'
 import { ButtonLoading } from '@/components/app/loading'
 import { OrderStatus, OrderTypeEnum } from '@/types'
 import PaymentPageSkeleton from "@/app/client/payment/skeleton/page"
 import { OrderCountdown } from '@/components/app/countdown'
-import { useCartItemStore, useUpdateOrderStore, useOrderFlowStore, useCustomerDisplaySignalStore, OrderFlowStep } from '@/stores'
+import { useCartItemStore, useUpdateOrderStore, useOrderFlowStore, useCustomerDisplaySignalStore, useUserStore, OrderFlowStep } from '@/stores'
 import DownloadQrCode from '@/components/app/button/download-qr-code'
 import { RevealOnCustomerDisplayButton } from '@/components/app/button'
 import LoadingAnimation from "@/assets/images/loading-animation.json"
@@ -29,6 +29,7 @@ import { useClearPaymentDataOnLeave } from './use-clear-payment-data-on-leave'
 import { useSyncPaymentMethodToStore } from './use-sync-payment-method'
 import { buildOrderSyncSignature } from './order-sync-signature'
 import StaffCashTenderedPanel from './staff-cash-tendered-panel'
+import { buildPaymentItemRows } from './payment-item-rows'
 
 export default function PaymentPage() {
   const [searchParams] = useSearchParams()
@@ -37,6 +38,10 @@ export default function PaymentPage() {
   const { t: tHelmet } = useTranslation('helmet')
   const slug = searchParams.get('order')
   const navigate = useNavigate()
+  // Waiter chỉ được chuyển khoản / xu (BE chặn tiền mặt, thẻ). Các role nhân viên khác vẫn
+  // dùng danh sách phương thức của Staff như trước.
+  const loggedInRole = useUserStore((state) => state.userInfo?.role?.name)
+  const staffPaymentRole = loggedInRole === Role.WAITER ? Role.WAITER : Role.STAFF
   const { mutate: getOrderProvisionalBill, isPending: isPendingGetOrderProvisionalBill } = useGetOrderProvisionalBill()
   const { data: order, isPending, refetch: refetchOrder } = useOrderBySlug(slug)
   const { mutate: initiatePayment, isPending: isPendingInitiatePayment } =
@@ -100,7 +105,7 @@ export default function PaymentPage() {
     disabledMethods,
     reasonMap,
     bannerMessage,
-  } = usePaymentResolver(orderData || null, Role.STAFF, paymentData?.paymentMethod || null);
+  } = usePaymentResolver(orderData || null, staffPaymentRole, paymentData?.paymentMethod || null);
 
   // Use payment method from order flow store, fallback to default method from payment resolver
   const paymentMethod = useMemo(() => {
@@ -643,8 +648,46 @@ export default function PaymentPage() {
 
   if (isPending) return <PaymentPageSkeleton />
 
+  // ---- Dữ liệu hiển thị (bố cục 2 cột) ----
+  const orderResult = order?.result
+  const owner = orderResult?.owner
+  // Chủ đơn là nhân viên (mặc định khi chưa chọn khách) hoặc tài khoản "Default" → "Khách lẻ"
+  const isCustomerOwner = !!owner && owner.role?.name === Role.CUSTOMER && !isWalkInCustomer(owner)
+
+  const orderTypeLabel = (() => {
+    if (!orderResult) return ''
+    if (orderResult.type === OrderTypeEnum.AT_TABLE) {
+      return [t('order.dineIn'), orderResult.table?.name ? t('menu.tableLabel', { name: orderResult.table.name }) : '']
+        .filter(Boolean)
+        .join(' · ')
+    }
+    if (orderResult.type === OrderTypeEnum.DELIVERY) return t('order.delivery')
+    const pickup = orderResult.timeLeftTakeOut === 0
+      ? t('menu.immediately')
+      : `${t('menu.waiting')} ${orderResult.timeLeftTakeOut} ${t('menu.minutes')}`
+    return `${t('order.takeAway')} · ${pickup}`
+  })()
+
+  // Gộp các dòng món giống hệt nhau chỉ để hiển thị (xem buildPaymentItemRows)
+  const itemRows = buildPaymentItemRows(orderResult?.orderItems ?? [], displayItems, voucher)
+
+  // Chỉ hiện tạm tính và các dòng giảm / phí khi có — không còn các dòng "- 0 đ"
+  const hasBreakdown = !!orderResult && !hasCustomPriceItems && (
+    (cartTotals?.promotionDiscount || 0) > 0 ||
+    (cartTotals?.voucherDiscount || 0) > 0 ||
+    (orderResult.accumulatedPointsToUse || 0) > 0 ||
+    orderResult.type === OrderTypeEnum.DELIVERY
+  )
+
+  const isQrShown = !!qrDisplay.variant
+  const showProvisionalActions =
+    paymentMethod === PaymentMethod.BANK_TRANSFER ||
+    paymentMethod === PaymentMethod.CASH ||
+    paymentMethod === PaymentMethod.POINT
+  const hasPaymentMethod = showProvisionalActions || paymentMethod === PaymentMethod.CREDIT_CARD
+
   return (
-    <div>
+    <div className="pb-8">
       {isLoading && (
         <div className="flex fixed inset-0 z-50 justify-center items-center bg-white bg-opacity-40">
           <div className="w-64 h-64">
@@ -659,268 +702,175 @@ export default function PaymentPage() {
         </title>
         <meta name='description' content={tHelmet('helmet.bankConfig.title')} />
       </Helmet>
-      <OrderCountdown createdAt={order?.result.createdAt || timeDefaultExpired} setIsExpired={handleExpire} />
-      <span className="flex gap-1 justify-start items-center w-full text-lg">
-        <SquareMenu />
-        {t('menu.payment')}
-        <span className="text-muted-foreground">#{slug}</span>
-      </span>
-      <div className="flex flex-col gap-3 mt-2 w-full">
-        {order && (
-          <div className="space-y-2 w-full">
-            {/* Màn hình phụ che SĐT và ẩn địa chỉ ở bước thanh toán vì nó quay ra quầy.
-                Nút này hé lại đúng một nhịp ngắn để khách soát — lỗi hay gặp nhất là nghe
-                khách đọc rồi gõ sai số nhà hoặc số điện thoại, mà bản che thì không soát được. */}
-            <div className="flex justify-end">
-              <RevealOnCustomerDisplayButton />
-            </div>
 
-            {/* Customer Information */}
-            <div className="grid grid-cols-1 gap-y-3 justify-between items-center px-4 py-3 rounded-md border bg-background sm:grid-cols-2">
-              <div className="flex flex-col col-span-1 gap-1 sm:pr-4 sm:border-r">
-                <div className="grid grid-cols-2 gap-2">
-                  <h3 className="col-span-1 text-sm font-bold">
-                    {t('order.customerName')}
-                  </h3>
-                  <p className="text-sm font-semibold">{`${order.result.owner.lastName} ${order.result.owner.firstName}`}</p>
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <h3 className="col-span-1 text-sm font-bold">
-                    {t('order.orderDate')}
-                  </h3>
-                  <span className="text-sm">
-                    {moment(order.result.createdAt).format(
-                      'HH:mm DD/MM/YYYY',
-                    )}
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <h3 className="col-span-1 text-sm font-bold">
-                    {t('order.phoneNumber')}
-                  </h3>
-                  <p className="text-sm">
-                    {order.result.owner.phonenumber}
-                  </p>
-                </div>
-              </div>
-              {/* Delivery Information */}
-              <div className="flex flex-col col-span-1 gap-1 sm:px-4">
-                <div className="grid grid-cols-2 gap-2">
-                  <h3 className="col-span-1 text-sm font-bold">
-                    {t('order.deliveryMethod')}
-                  </h3>
-                  <p className="col-span-1 text-sm">
-                    {order.result.type === OrderTypeEnum.AT_TABLE
-                      ? t('order.dineIn')
-                      : order.result.type === OrderTypeEnum.DELIVERY
-                        ? t('order.delivery')
-                        : t('order.takeAway')}
-                    {order.result.type === OrderTypeEnum.TAKE_OUT && (
-                      <>
-                        {" - "}
-                        {order.result.timeLeftTakeOut === 0
-                          ? t('menu.immediately')
-                          : `${t('menu.waiting')} ${order.result.timeLeftTakeOut} ${t('menu.minutes')}`}
-                      </>
-                    )}
-                  </p>
-                </div>
-                {order?.result?.type === OrderTypeEnum.AT_TABLE && order?.result?.table && (
-                  <div className="grid grid-cols-2 gap-2">
-                    <h3 className="col-span-1 text-sm font-bold">
-                      {t('order.location')}
-                    </h3>
-                    <p className="col-span-1 text-sm">
-                      {order.result.table ? order.result.table.name : ''}
-                    </p>
-                  </div>
-                )}
-                {order?.result?.type === OrderTypeEnum.DELIVERY && order?.result?.deliveryTo && (
-                  <div className="grid grid-cols-2 gap-2">
-                    <h3 className="col-span-1 text-sm font-bold">
-                      {t('order.deliveryAddress')}
-                    </h3>
-                    <p className="col-span-1 text-sm">
-                      {order?.result?.deliveryTo?.formattedAddress}
-                    </p>
-                  </div>
-                )}
-                {order?.result?.type === OrderTypeEnum.DELIVERY && order?.result?.deliveryPhone && (
-                  <div className="grid grid-cols-2 gap-2">
-                    <h3 className="col-span-1 text-sm font-bold">
-                      {t('order.deliveryPhone')}
-                    </h3>
-                    <p className="col-span-1 text-sm">
-                      {order.result.deliveryPhone}
-                    </p>
-                  </div>
-                )}
-                <div className="grid grid-cols-2 gap-2">
-                  <h3 className="col-span-1 text-sm font-bold">
-                    {t('order.note')}
-                  </h3>
-                  <p className="col-span-1 text-sm">
-                    {order.result.description || t('order.noNote')}
-                  </p>
-                </div>
-              </div>
-            </div>
-            {/* Order Information */}
-            <div className="grid grid-cols-4 px-4 py-3 mb-2 w-full text-sm font-thin rounded-md bg-muted-foreground/10">
-              <span className="col-span-1">{t('order.product')}</span>
-              <span className="col-span-1">{t('order.unitPrice')}</span>
-              <span className="col-span-1 text-center">
-                {t('order.quantity')}
-              </span>
-              <span className="col-span-1 text-right">
-                {t('order.grandTotal')}
-              </span>
-            </div>
-            <div className="flex flex-col w-full rounded-md border bg-background">
-              {/* Chỉ danh sách món cuộn; phần tổng tiền, voucher, phương thức thanh toán và nút
-                  xác nhận bên dưới luôn nằm gần, thu ngân không phải cuộn cả trang với đơn dài. */}
-              <div className="overflow-y-auto max-h-[min(45vh,28rem)] border-b">
-              {order?.result.orderItems.map((item) => (
-                <div
-                  key={item.slug}
-                  className="grid gap-4 items-center p-4 pb-4 w-full border-b last:border-b-0"
-                >
-                  {(() => {
-                    if (item?.variant?.product?.isCustomPrice === true) {
-                      const price = item.customPrice ?? 0
-                      return (
-                        <div className="grid flex-row grid-cols-4 items-center w-full">
-                          <div className="flex col-span-1 gap-2 w-full">
-                            <span className="text-[12px] sm:text-sm lg:text-base font-bold truncate text-wrap w-full">
-                              {item.variant.product.name}
-                            </span>
-                          </div>
-                          <div className="flex col-span-1 items-center">
-                            <span className="font-bold text-primary">{formatCurrency(price)}</span>
-                          </div>
-                          <div className="flex col-span-1 justify-center">
-                            <span className="text-sm">{item.quantity || 0}</span>
-                          </div>
-                          <div className="col-span-1 text-right">
-                            <span className="text-sm">{formatCurrency(price * (item.quantity || 1))}</span>
-                          </div>
-                        </div>
-                      )
-                    }
+      {/* Tiêu đề: quay lại thực đơn (nút phụ) · mã đơn · loại đơn · đồng hồ · soát màn khách.
+          Dính ở đầu vùng cuộn để luôn thấy mã đơn và thời gian còn lại khi cuộn danh sách món.
+          -mx-4 px-4: phủ hết bề ngang vùng nội dung (main có px-4) để nội dung cuộn qua không lộ. */}
+      <div className="flex sticky top-0 z-20 flex-wrap gap-x-3 gap-y-2 items-center px-4 py-2 -mx-4 border-b bg-background">
+        <Button variant="ghost" size="sm" className="gap-1 px-2 -ml-2 text-muted-foreground" onClick={() => navigate(-1)}>
+          <ChevronLeft className="w-4 h-4" />
+          {t('order.backToMenu')}
+        </Button>
+        <h1 className="flex gap-2 items-center text-lg font-semibold">
+          <SquareMenu className="w-5 h-5" />
+          {t('menu.payment')}
+          <span>{orderResult?.referenceNumber ? `#${orderResult.referenceNumber}` : `#${slug}`}</span>
+        </h1>
+        {orderTypeLabel && (
+          <span className="inline-flex items-center px-2.5 h-7 text-sm font-semibold rounded-full bg-muted">
+            {orderTypeLabel}
+          </span>
+        )}
+        <div className="flex-1" />
+        {/* Màn hình phụ che SĐT và ẩn địa chỉ ở bước thanh toán vì nó quay ra quầy.
+            Nút này hé lại đúng một nhịp ngắn để khách soát — lỗi hay gặp nhất là nghe
+            khách đọc rồi gõ sai số nhà hoặc số điện thoại, mà bản che thì không soát được. */}
+        <OrderCountdown
+          variant="inline"
+          createdAt={order?.result.createdAt || timeDefaultExpired}
+          setIsExpired={handleExpire}
+        />
+        {order && <RevealOnCustomerDisplayButton />}
+      </div>
 
-                    const displayItem = displayItems.find(di => di.slug === item.slug)
-                    const original = item.variant.price || 0
-                    const priceAfterPromotion = displayItem?.priceAfterPromotion || 0
-                    const finalPrice = displayItem?.finalPrice || 0
-
-                    const isSamePriceVoucher =
-                      voucher?.type === VOUCHER_TYPE.SAME_PRICE_PRODUCT &&
-                      voucher?.voucherProducts?.some(vp => vp.product?.slug === item.variant.product.slug)
-
-                    const hasPromotionDiscount = (displayItem?.promotionDiscount || 0) > 0
-
-                    const displayPrice = isSamePriceVoucher
-                      ? finalPrice
-                      : hasPromotionDiscount
-                        ? priceAfterPromotion
-                        : original
-                    const shouldShowLineThrough = isSamePriceVoucher || hasPromotionDiscount
-                    return (
-                      <div className="grid flex-row grid-cols-4 items-center w-full">
-                        <div className="flex col-span-1 gap-2 w-full">
-                          <div className="flex flex-col gap-2 justify-start items-center w-full sm:flex-row sm:justify-center">
-                            <span className="text-[12px] sm:text-sm lg:text-base font-bold truncate text-wrap w-full">
-                              {item.variant.product.name}
-                            </span>
-                          </div>
-                        </div>
-                        <div className="flex col-span-1 items-center">
-                          <div className="flex gap-1 items-center">
-                            {shouldShowLineThrough && original !== finalPrice && (
-                              <span className="text-sm line-through text-muted-foreground">
-                                {formatCurrency(original)}
-                              </span>
-                            )}
-                            <span className="font-bold text-primary">
-                              {formatCurrency(displayPrice)}
-                            </span>
-                          </div>
-                        </div>
-                        <div className="flex col-span-1 justify-center">
-                          <span className="text-sm">{item.quantity || 0}</span>
-                        </div>
-                        <div className="col-span-1 text-right">
-                          <span className="text-sm">{formatCurrency(displayPrice * item.quantity)}</span>
-                        </div>
-                      </div>
-                    )
-                  })()}
-                  {item.note && (
-                    <div className="grid grid-cols-9 items-center w-full text-sm">
-                      <span className="col-span-2 font-semibold sm:col-span-1">{t('order.note')}: </span>
-                      <span className="col-span-7 p-2 w-full rounded-md border sm:col-span-8 border-muted-foreground/40">{item.note}</span>
-                    </div>
+      {order && orderResult && (
+        <div className="grid gap-5 items-start mt-4 lg:grid-cols-[minmax(0,1fr)_26rem]">
+          {/* ===== Cột trái: soát đơn ===== */}
+          <div className="flex flex-col gap-4 min-w-0">
+            <div className="px-5 py-4 rounded-xl border bg-background">
+              <dl className="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-sm">
+                <dt className="text-muted-foreground">{t('order.customer')}</dt>
+                <dd className="min-w-0 font-medium">
+                  {isCustomerOwner ? (
+                    <>
+                      {`${owner?.lastName ?? ''} ${owner?.firstName ?? ''}`.trim()}
+                      {owner?.phonenumber && (
+                        <span className="font-normal text-muted-foreground"> · {formatPhoneNumber(owner.phonenumber)}</span>
+                      )}
+                    </>
+                  ) : (
+                    t('order.walkInCustomer')
                   )}
+                </dd>
+                <dt className="text-muted-foreground">{t('order.orderDate')}</dt>
+                <dd className="min-w-0">
+                  {moment(orderResult.createdAt).format('HH:mm · DD/MM/YYYY')}
+                  {orderResult.approvalBy?.firstName && (
+                    <span className="text-muted-foreground">
+                      {` · ${t('order.cashier')} ${orderResult.approvalBy.firstName} ${orderResult.approvalBy.lastName ?? ''}`.trimEnd()}
+                    </span>
+                  )}
+                </dd>
+                {orderResult.type === OrderTypeEnum.DELIVERY && orderResult.deliveryTo && (
+                  <>
+                    <dt className="text-muted-foreground">{t('order.deliveryAddress')}</dt>
+                    <dd className="min-w-0 break-words">
+                      {orderResult.deliveryTo.formattedAddress}
+                      {orderResult.deliveryPhone && (
+                        <span className="text-muted-foreground">
+                          {` · ${t('order.recipient')}: ${formatPhoneNumber(orderResult.deliveryPhone)}`}
+                        </span>
+                      )}
+                    </dd>
+                  </>
+                )}
+                {orderResult.description && (
+                  <>
+                    <dt className="text-muted-foreground">{t('order.note')}</dt>
+                    <dd className="min-w-0">
+                      <span className="block px-2.5 py-2 text-orange-900 bg-orange-50 rounded-md dark:bg-orange-950 dark:text-orange-100">
+                        {orderResult.description}
+                      </span>
+                    </dd>
+                  </>
+                )}
+              </dl>
+            </div>
+
+            <div className="overflow-hidden rounded-xl border bg-background">
+              <h2 className="px-5 py-3 text-sm font-semibold border-b bg-muted/50">
+                {t('order.itemsCount', { n: itemRows.reduce((sum, row) => sum + row.quantity, 0) })}
+              </h2>
+              {itemRows.map((row) => (
+                <div key={row.key} className="flex gap-4 items-start px-5 py-3 border-b last:border-b-0">
+                  <div className="flex flex-col flex-1 gap-0.5 min-w-0">
+                    <span className="font-semibold">
+                      <span className={`tabular-nums ${row.quantity > 1 ? 'text-primary' : 'text-muted-foreground'}`}>
+                        {`${row.quantity} ×`}
+                      </span>{' '}
+                      {row.name}
+                    </span>
+                    {row.size && <span className="text-[13px] text-muted-foreground">{row.size}</span>}
+                    {row.note && (
+                      <span className="inline-flex gap-1 items-start self-start px-2 py-1 mt-1 max-w-full text-[13px] font-medium text-orange-800 bg-orange-50 rounded-md dark:bg-orange-950 dark:text-orange-200">
+                        <NotebookPen className="mt-0.5 w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span className="break-words min-w-0">{row.note}</span>
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-col gap-0.5 items-end tabular-nums shrink-0">
+                    <span className="font-semibold">{formatCurrency(row.unitPrice * row.quantity)}</span>
+                    {row.showStrike && (
+                      <span className="text-[13px] line-through text-muted-foreground">
+                        {formatCurrency(row.originalUnitPrice * row.quantity)}
+                      </span>
+                    )}
+                    {row.quantity > 1 && (
+                      <span className="text-[13px] text-muted-foreground">
+                        {`${formatCurrency(row.unitPrice)} ${t('order.perUnit')}`}
+                      </span>
+                    )}
+                  </div>
                 </div>
               ))}
-              </div>
-              <div className="flex flex-col gap-2 items-end p-4 w-full">
-                <div className="flex w-[20rem] flex-col">
-                  {!hasCustomPriceItems && (
-                    <>
-                      <div className="flex justify-between pb-4 w-full">
-                        <h3 className="text-sm font-medium">
-                          {t('order.total')}
-                        </h3>
-                        <p className="text-sm font-semibold">
-                          {`${formatCurrency(order?.result.originalSubtotal || 0)}`}
-                        </p>
-                      </div>
-                      <div className="flex justify-between pb-4 w-full">
-                        <h3 className="text-sm font-medium text-muted-foreground">
-                          {t('order.promotionDiscount')}
-                        </h3>
-                        <p className="text-sm font-semibold text-muted-foreground">
-                          - {`${formatCurrency(cartTotals?.promotionDiscount || 0)}`}
-                        </p>
-                      </div>
-                      <div className="flex justify-between pb-4 w-full border-b">
-                        <h3 className="text-sm italic font-medium text-green-500">
-                          {t('order.voucher')}
-                        </h3>
-                        <p className="text-sm italic font-semibold text-green-500">
-                          - {`${formatCurrency(cartTotals?.voucherDiscount || 0)}`}
-                        </p>
-                      </div>
-                      <div className="flex justify-between py-4 w-full border-b">
-                        <h3 className="text-sm italic font-medium text-primary">
-                          {t('order.loyaltyPoint')}
-                        </h3>
-                        <p className="text-sm italic font-semibold text-primary">
-                          - {`${formatCurrency(order.result.accumulatedPointsToUse || 0)}`}
-                        </p>
-                      </div>
-                      <div className="flex justify-between py-4 w-full border-b">
-                        <h3 className="text-sm italic font-medium text-muted-foreground/60">
-                          {t('order.deliveryFee')}
-                        </h3>
-                        <p className="text-sm italic font-semibold text-muted-foreground/60">
-                          {`${formatCurrency(order.result.deliveryFee || 0)}`}
-                        </p>
-                      </div>
-                    </>
-                  )}
-                  <div className="flex flex-col py-4">
-                    <div className="flex justify-between w-full">
-                      <h3 className="font-semibold text-md">
-                        {t('order.totalPayment')}
-                      </h3>
-                      <p className={`text-2xl font-extrabold ${hasCustomPriceItems ? 'text-orange-600' : 'text-primary'}`}>
-                        {`${formatCurrency(order.result.subtotal)}`}
-                      </p>
-                    </div>
+            </div>
+          </div>
+
+          {/* ===== Cột phải: MỘT khung liền (tổng · voucher · điểm · phương thức · nút), đứng yên khi cuộn ===== */}
+          {/* lg:top-[4.5rem]: dính ngay dưới dòng tiêu đề (cũng dính). Khung cao hơn phần nhìn thấy
+              (mở QR / ô tiền mặt trên màn thấp) thì tự cuộn bên trong để luôn bấm được nút Thanh toán.
+              [&>*]:shrink-0: không cho các phần co lại khi khung bị giới hạn chiều cao — thiếu nó,
+              flex ép dòng voucher mỏng đi và cắt hàng nút ở đáy thay vì cuộn. */}
+          <div className="flex overflow-hidden flex-col rounded-xl border divide-y lg:sticky lg:top-[4.5rem] lg:max-h-[calc(100dvh-13rem)] lg:overflow-y-auto bg-background [&>*]:shrink-0">
+            {/* Tổng thanh toán */}
+            <div className="flex flex-col gap-1.5 px-5 py-4 text-sm tabular-nums">
+              {hasBreakdown && (
+                <>
+                  <div className="flex justify-between text-muted-foreground">
+                    <span>{t('order.tempTotal')}</span>
+                    <span>{formatCurrency(orderResult.originalSubtotal || 0)}</span>
                   </div>
-                </div>
+                  {(cartTotals?.promotionDiscount || 0) > 0 && (
+                    <div className="flex justify-between text-green-700">
+                      <span>{t('order.promotionDiscount')}</span>
+                      <span>−{formatCurrency(cartTotals?.promotionDiscount || 0)}</span>
+                    </div>
+                  )}
+                  {(cartTotals?.voucherDiscount || 0) > 0 && (
+                    <div className="flex justify-between text-green-700">
+                      <span>{t('order.voucher')}</span>
+                      <span>−{formatCurrency(cartTotals?.voucherDiscount || 0)}</span>
+                    </div>
+                  )}
+                  {(orderResult.accumulatedPointsToUse || 0) > 0 && (
+                    <div className="flex justify-between text-green-700">
+                      <span>{t('order.loyaltyPoint')}</span>
+                      <span>−{formatCurrency(orderResult.accumulatedPointsToUse || 0)}</span>
+                    </div>
+                  )}
+                  {orderResult.type === OrderTypeEnum.DELIVERY && (
+                    <div className="flex justify-between text-muted-foreground">
+                      <span>{t('order.deliveryFee')}</span>
+                      <span>{formatCurrency(orderResult.deliveryFee || 0)}</span>
+                    </div>
+                  )}
+                </>
+              )}
+              <div className={`flex justify-between items-baseline ${hasBreakdown ? 'pt-2 mt-1 border-t' : ''}`}>
+                <span className="text-base font-semibold">{t('order.grandTotalPayment')}</span>
+                <span className={`text-3xl font-extrabold ${hasCustomPriceItems ? 'text-orange-600' : 'text-primary'}`}>
+                  {formatCurrency(orderResult.subtotal)}
+                </span>
               </div>
             </div>
 
@@ -995,10 +945,28 @@ export default function PaymentPage() {
               />
             )}
 
+            {/* Điểm tích lũy đứng TRƯỚC phương thức: dùng điểm làm đổi số tiền phải trả */}
+            {!hasCustomPriceItems && order?.result.owner.firstName !== 'Default' && order?.result.owner.role.name === Role.CUSTOMER && (
+              <StaffLoyaltyPointSelector
+                usedPoints={order.result.accumulatedPointsToUse}
+                orderSlug={slug ?? ''}
+                ownerSlug={ownerSlug ?? null}
+                total={order.result.subtotal}
+                onSuccess={() => {
+                  refetchOrder().then(() => {
+                    // Re-initialize payment with updated order data after voucher update
+                    if (slug) {
+                      initializePayment(slug, (paymentData?.paymentMethod || paymentMethod) as PaymentMethod)
+                    }
+                  })
+                }}
+              />
+            )}
+
             {/* Payment method */}
             {/* Show banner message if exists */}
             {bannerMessage && (
-              <div className="p-4 mb-4 text-sm text-orange-800 bg-orange-50 rounded-lg border border-orange-200">
+              <div className="px-5 py-3 text-sm text-orange-800 bg-orange-50 dark:bg-orange-950 dark:text-orange-200">
                 <p>{bannerMessage}</p>
               </div>
             )}
@@ -1027,62 +995,46 @@ export default function PaymentPage() {
                 ) : undefined
               }
             />
-            {!hasCustomPriceItems && order?.result.owner.firstName !== 'Default' && order?.result.owner.role.name === Role.CUSTOMER && (
-              <StaffLoyaltyPointSelector
-                usedPoints={order.result.accumulatedPointsToUse}
-                orderSlug={slug ?? ''}
-                ownerSlug={ownerSlug ?? null}
-                total={order.result.subtotal}
-                onSuccess={() => {
-                  refetchOrder().then(() => {
-                    // Re-initialize payment with updated order data after voucher update
-                    if (slug) {
-                      initializePayment(slug, (paymentData?.paymentMethod || paymentMethod) as PaymentMethod)
-                    }
-                  })
-                }}
-              />
-            )}
-          </div>
-        )}
-        <div className="flex flex-wrap-reverse gap-2 justify-between px-2 py-6">
-          <Button
-            className="w-fit"
-            onClick={() => navigate(-1)}
-          >
-            {t('order.backToMenu')}
-          </Button>
-          {(paymentMethod === PaymentMethod.BANK_TRANSFER ||
-            paymentMethod === PaymentMethod.CASH ||
-            paymentMethod === PaymentMethod.CREDIT_CARD ||
-            paymentMethod === PaymentMethod.POINT) && (
-              <div className="flex gap-2 justify-end">
-                {/* Chỉ hiển thị nếu có QR (chuyển khoản hoặc xu) */}
-                {qrDisplay.variant ? (
-                  <>
-                    <DownloadQrCode qrCode={qrDisplay.qrCode} slug={slug} />
+
+            {/* Thao tác: một nút chính duy nhất, các thao tác in / xuất là nút viền phụ */}
+            {hasPaymentMethod && (
+              <div className="flex flex-col gap-2 px-5 py-4">
+                {isQrShown ? (
+                  // Đang hiện QR: một hàng nút đều nhau cho QR (Tải / Xuất / In), cùng kiểu viền,
+                  // nhãn ngắn kèm icon. QR xu chỉ có nút Tải.
+                  <div className={`grid gap-2 ${qrDisplay.variant === 'bank-transfer' ? 'grid-cols-3' : 'grid-cols-1'}`}>
+                    <DownloadQrCode
+                      qrCode={qrDisplay.qrCode}
+                      slug={slug}
+                      variant="outline"
+                      className="gap-1.5 px-2 w-full"
+                      label={<><Download className="w-4 h-4" />{t('paymentMethod.downloadQrShort')}</>}
+                    />
                     {qrDisplay.variant === 'bank-transfer' && (
                       <>
                         <Button
+                          variant="outline"
+                          className="gap-1.5 px-2 w-full"
                           disabled={isDisabled || isPendingExportPayment}
-                          className="w-fit"
                           onClick={handleExportPayment}
+                          title={t('paymentMethod.exportPayment')}
                         >
-                          {isPendingExportPayment && <ButtonLoading />}
-                          {t('paymentMethod.exportPayment')}
+                          {isPendingExportPayment ? <ButtonLoading /> : <FileDown className="w-4 h-4" />}
+                          {t('paymentMethod.exportQrShort')}
                         </Button>
                         <Button
                           variant="outline"
+                          className="gap-1.5 px-2 w-full"
                           disabled={isDisabled || isPendingAutoPrintQRPayment}
-                          className="w-fit"
                           onClick={() => handleAutoPrintQRPayment()}
+                          title={t('paymentMethod.autoPrintQRPayment')}
                         >
-                          {isPendingAutoPrintQRPayment && <ButtonLoading />}
-                          {t('paymentMethod.autoPrintQRPayment')}
+                          {isPendingAutoPrintQRPayment ? <ButtonLoading /> : <Printer className="w-4 h-4" />}
+                          {t('paymentMethod.printQrShort')}
                         </Button>
                       </>
                     )}
-                  </>
+                  </div>
                 ) : (
                   <Button
                     disabled={
@@ -1095,42 +1047,41 @@ export default function PaymentPage() {
                       // isLoading cho tới lúc đó để tránh bấm lần hai ra 123008 (TRE-481 #6).
                       (isPointQrMode && isLoading)
                     }
-                    className="w-fit"
+                    className="w-full h-12 text-base font-bold"
                     onClick={handleConfirmPayment}
                   >
                     {isPendingInitiatePayment && <ButtonLoading />}
-                    {isPointQrMode ? t('paymentMethod.createPointQr') : t('paymentMethod.confirmPayment')}
+                    {isPointQrMode
+                      ? t('paymentMethod.createPointQr')
+                      : `${t('paymentMethod.confirmPayment')} · ${formatCurrency(orderResult.subtotal)}`}
                   </Button>
                 )}
 
-                {/* Nút này luôn hiển thị nếu là transfer, cash, hoặc point */}
-                {(paymentMethod === PaymentMethod.BANK_TRANSFER ||
-                  paymentMethod === PaymentMethod.CASH ||
-                  paymentMethod === PaymentMethod.POINT) && (
-                  <>
+                {showProvisionalActions && (
+                  <div className="grid grid-cols-2 gap-2">
                     <Button
+                      variant="outline"
                       disabled={isDisabled || isPendingGetOrderProvisionalBill}
-                      className="w-fit"
                       onClick={() => handleGetOrderProvisionalBill(slug as string)}
-                      >
-                      {isPendingGetOrderProvisionalBill && <ButtonLoading />}
+                    >
+                      {isPendingGetOrderProvisionalBill ? <ButtonLoading /> : <FileText className="w-4 h-4" />}
                       {t('paymentMethod.exportOrderProvisionalBill')}
                     </Button>
                     <Button
                       variant="outline"
                       disabled={isDisabled || isPendingAutoPrintTemporaryPayment}
-                      className="w-fit"
                       onClick={() => handleAutoPrintTemporaryPayment()}
-                      >
-                      {isPendingAutoPrintTemporaryPayment && <ButtonLoading />}
+                    >
+                      {isPendingAutoPrintTemporaryPayment ? <ButtonLoading /> : <Printer className="w-4 h-4" />}
                       {t('paymentMethod.autoPrintTemporaryPayment')}
                     </Button>
-                  </>
+                  </div>
                 )}
               </div>
             )}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   )
 }

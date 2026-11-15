@@ -6,7 +6,6 @@ import {
   DownloadIcon,
   SquarePen,
   Loader2,
-  ShoppingBag,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import moment from 'moment'
@@ -21,15 +20,29 @@ import {
 } from '@/components/ui'
 import { IOrder, OrderStatus, OrderTypeEnum } from '@/types'
 import { PaymentMethod, paymentStatus, PrinterJobStatus, ROUTE } from '@/constants'
-import { useCallCustomerToGetOrder, useExportOrderInvoice, useExportPayment, useGetAuthorityGroup, usePermissions, useReprintFailedInvoicePrinterJobs } from '@/hooks'
-import { formatCurrency, hasPermissionInBoth, loadDataToPrinter, showToast } from '@/utils'
-import OrderStatusBadge from '@/components/app/badge/order-status-badge'
-import { CreateChefOrderDialog, OutlineCancelOrderDialog } from '@/components/app/dialog'
+import { useExportOrderInvoice, useExportPayment, useGetAuthorityGroup, usePermissions, useReprintFailedInvoicePrinterJobs } from '@/hooks'
+import {
+  canCompleteOrder,
+  formatCurrency,
+  formatPhoneNumber,
+  hasPermissionInBoth,
+  isWalkInCustomer,
+  loadDataToPrinter,
+  showToast,
+} from '@/utils'
+import { OrderPrintStatusBadge, OrderStatusBadge } from '@/components/app/badge'
+import { CallCustomerToGetOrderButton } from '@/components/app/button'
+import { CompleteOrderDialog, CreateChefOrderDialog, OutlineCancelOrderDialog } from '@/components/app/dialog'
+import { useUserStore } from '@/stores'
+
+// Cột co theo nội dung; phần rộng còn lại dồn cho Khách hàng / Loại đơn / Thanh toán
+const SHRINK_TO_CONTENT = 'w-px whitespace-nowrap'
 
 export const useOrderHistoryColumns = (): ColumnDef<IOrder>[] => {
   const { t } = useTranslation(['menu'])
   const { t: tToast } = useTranslation(['toast'])
   const { t: tCommon } = useTranslation(['common'])
+  const { userInfo } = useUserStore()
   const userPermissionCodes = usePermissions()
   const { data: authorityData } = useGetAuthorityGroup({})
 
@@ -48,7 +61,6 @@ export const useOrderHistoryColumns = (): ColumnDef<IOrder>[] => {
   const { mutate: exportPayment } = useExportPayment()
   const { mutate: exportOrderInvoice } = useExportOrderInvoice()
   const { mutate: reprintOrderInvoice, isPending: isReprinting } = useReprintFailedInvoicePrinterJobs()
-  const { mutate: callCustomerToGetOrder, isPending: isCallingCustomerToGetOrder } = useCallCustomerToGetOrder()
 
   const handleExportPayment = (slug: string) => {
     exportPayment(slug, {
@@ -78,187 +90,60 @@ export const useOrderHistoryColumns = (): ColumnDef<IOrder>[] => {
     })
   }
 
-  const handleCallCustomerToGetOrder = (order: IOrder) => {
-    callCustomerToGetOrder(order.slug, {
-      onSuccess: () => {
-        showToast(tToast('toast.callCustomerToGetOrderSuccess'))
-      }
-    })
+  const getPaymentMethodLabel = (order: IOrder) => {
+    switch (order.payment?.paymentMethod) {
+      case PaymentMethod.CASH:
+        return t('order.cash')
+      case PaymentMethod.BANK_TRANSFER:
+        return t('order.bankTransfer')
+      case PaymentMethod.POINT:
+        return t('order.point')
+      case PaymentMethod.CREDIT_CARD:
+        return t('order.creditCard')
+      default:
+        return ''
+    }
+  }
+
+  const getOrderTypeLabel = (order: IOrder) => {
+    if (order.type === OrderTypeEnum.AT_TABLE) {
+      return `${t('order.at-table')} ${order.table?.name ?? ''}`.trim()
+    }
+    if (order.type === OrderTypeEnum.TAKE_OUT) return t('order.take-out')
+    return t('order.delivery')
   }
 
   return [
     {
-      accessorKey: 'createdAt',
+      accessorKey: 'orderStatus',
+      meta: { className: SHRINK_TO_CONTENT },
       header: ({ column }) => (
-        <DataTableColumnHeader column={column} title={t('menu.createdAt')} />
+        <DataTableColumnHeader column={column} title={t('order.status')} />
       ),
-      cell: ({ row }) => {
-        const createdAt = row.getValue('createdAt')
-        return (
-          <div className="text-xs xl:text-sm">
-            {createdAt ? moment(createdAt).format('HH:mm DD/MM/YYYY') : ''}
-          </div>
-        )
-      },
+      cell: ({ row }) => (
+        <OrderStatusBadge order={row.original} className="min-w-0 font-semibold whitespace-nowrap" />
+      ),
     },
     {
-      accessorKey: 'callCustomerToGetOrder',
-      header: ({ column }) => (
-        <DataTableColumnHeader column={column} title={t('order.callCustomerToGetOrder')} />
-      ),
-      cell: ({ row }) => {
-        const order = row.original
-        return (
-          <Button variant="outline" disabled={isCallingCustomerToGetOrder} className='text-xs xl:text-sm' onClick={(e) => {
-            e.stopPropagation()
-            handleCallCustomerToGetOrder(order)
-          }}
-          >
-            {isCallingCustomerToGetOrder && <Loader2 className="mr-2 animate-spin" />}
-            {!isCallingCustomerToGetOrder && <ShoppingBag className="w-4 h-4" />}
-            {t('order.callCustomerToGetOrder')}
-          </Button>
-        )
-      },
-    },
-    {
-      accessorKey: 'exportInvoice',
-      header: ({ column }) => (
-        <DataTableColumnHeader column={column} title={t('order.exportInvoice')} />
-      ),
-      cell: ({ row }) => {
-        const order = row.original
-        return (
-          <div className="text-xs xl:text-sm">
-            {(order.status !== OrderStatus.PENDING) && (
-              <div onClick={(e) => e.stopPropagation()}>
-                <Button
-                  variant="outline"
-                  className="flex gap-1 justify-start px-2 w-full text-xs xl:text-sm"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleExportOrderInvoice(order);
-                  }}
-                >
-                  <DownloadIcon />
-                  {t('order.exportInvoice')}
-                </Button>
-              </div>
-            )}
-          </div>
-        )
-      },
-    },
-    {
-      accessorKey: 'printerOrders',
-      header: ({ column }) => (
-        <DataTableColumnHeader
-          key={column.id}
-          column={column}
-          title={t('order.printerOrders')}
-        />
-      ),
-      cell: ({ row }) => {
-        const printerInvoices = row.original.printerInvoices || []
-
-        const countByStatus: Record<PrinterJobStatus, number> = {
-          pending: 0,
-          printing: 0,
-          printed: 0,
-          failed: 0,
-        }
-
-        for (const job of printerInvoices) {
-          const status = job.status as PrinterJobStatus
-          countByStatus[status]++
-        }
-
-        const statusLabels: Record<PrinterJobStatus, string> = {
-          printed: t('order.printed'),   // ví dụ: 'Đã in'
-          printing: t('order.printing'), // ví dụ: 'Đang in'
-          pending: t('order.pendingPrint'),   // ví dụ: 'Chờ in'
-          failed: t('order.failed'),     // ví dụ: 'Lỗi'
-        }
-
-        const statusColors: Record<PrinterJobStatus, string> = {
-          printed: 'text-green-600',
-          printing: 'text-blue-600',
-          pending: 'text-gray-500',
-          failed: 'text-red-600',
-        }
-
-        return (
-          <div className="flex flex-col flex-wrap gap-x-3 text-xs font-medium xl:text-sm">
-            {(['printed', 'printing', 'pending', 'failed'] as PrinterJobStatus[]).map(status => (
-              <span key={status} className={statusColors[status]}>
-                {statusLabels[status]}: {countByStatus[status]}
-              </span>
-            ))}
-          </div>
-        )
-      }
-    },
-    {
+      // Mã đơn + giờ tạo: nhân viên tìm đơn theo mã trước tiên
       accessorKey: 'orderReferenceNumber',
+      meta: { className: SHRINK_TO_CONTENT },
       header: ({ column }) => (
-        <DataTableColumnHeader column={column} title={t('order.orderReferenceNumber')} />
+        <DataTableColumnHeader column={column} title={t('order.orderColumn')} />
       ),
       cell: ({ row }) => {
         const order = row.original
-        return <div className="text-sm">{order?.referenceNumber || 'N/A'}</div>
-      },
-    },
-    {
-      accessorKey: 'paymentMethod',
-      header: ({ column }) => (
-        <DataTableColumnHeader
-          column={column}
-          title={t('order.paymentMethod')}
-        />
-      ),
-      cell: ({ row }) => {
-        const order = row.original
-        let paymentMethodValue = '';
-        if (order?.payment?.paymentMethod === PaymentMethod.CASH) {
-          paymentMethodValue = t('order.cash');
-        }
-        if (order?.payment?.paymentMethod === PaymentMethod.BANK_TRANSFER) {
-          paymentMethodValue = t('order.bankTransfer')
-        }
-        if (order?.payment?.paymentMethod === PaymentMethod.POINT) {
-          paymentMethodValue = t('order.point')
-        }
-        if (order?.payment?.paymentMethod === PaymentMethod.CREDIT_CARD) {
-          paymentMethodValue = t('order.creditCard')
-        }
+        const createdAt = order.createdAt ? moment(order.createdAt) : null
         return (
-          <div className="flex flex-col">
-            <span className="text-[0.8rem]">
-              {paymentMethodValue}
+          <div className="flex flex-col gap-0.5 whitespace-nowrap">
+            <span className="text-sm font-semibold">
+              {order.referenceNumber ? `#${order.referenceNumber}` : '—'}
             </span>
-          </div>
-        )
-      },
-    },
-    {
-      accessorKey: 'transactionId',
-      header: ({ column }) => (
-        <DataTableColumnHeader
-          column={column}
-          title={t('order.transactionId')}
-        />
-      ),
-      cell: ({ row }) => {
-        const order = row.original
-        let transactionIdValue = '';
-        if (order?.payment?.paymentMethod === PaymentMethod.CREDIT_CARD) {
-          transactionIdValue = order?.payment?.transactionId || ''
-        }
-        return (
-          <div className="flex flex-col">
-            <span className="text-[0.8rem]">
-              {transactionIdValue}
-            </span>
+            {createdAt && (
+              <span className="text-xs text-muted-foreground">
+                {createdAt.format(createdAt.isSame(moment(), 'day') ? 'HH:mm' : 'HH:mm DD/MM/YYYY')}
+              </span>
+            )}
           </div>
         )
       },
@@ -266,86 +151,112 @@ export const useOrderHistoryColumns = (): ColumnDef<IOrder>[] => {
     {
       accessorKey: 'owner',
       header: ({ column }) => (
-        <DataTableColumnHeader column={column} title={t('order.owner')} />
+        <DataTableColumnHeader column={column} title={t('order.customer')} />
       ),
       cell: ({ row }) => {
-        const order = row.original
+        const owner = row.original.owner
+        if (isWalkInCustomer(owner)) {
+          return <span className="text-sm">{t('order.walkInCustomer')}</span>
+        }
+        const name = `${owner?.firstName ?? ''} ${owner?.lastName ?? ''}`.trim()
         return (
-          <div className="text-sm">
-            {order?.owner?.firstName || ''} {order?.owner?.lastName || ''}
+          <div className="flex flex-col gap-0.5 min-w-0">
+            <span className="text-sm truncate">{name || '—'}</span>
+            {owner?.phonenumber && (
+              <span className="text-xs text-muted-foreground">{formatPhoneNumber(owner.phonenumber)}</span>
+            )}
           </div>
         )
       },
     },
     {
+      // Gộp "Tên bàn" + "Thời gian lấy hàng": đơn mang đi trước đây hiện "Mang đi" ở cả hai cột
       accessorKey: 'table',
       header: ({ column }) => (
-        <DataTableColumnHeader column={column} title={t('order.table')} />
+        <DataTableColumnHeader column={column} title={t('order.orderTypeColumn')} />
       ),
       cell: ({ row }) => {
-        const location = row.original.type === OrderTypeEnum.AT_TABLE ? t('order.at-table') + " " + row.original.table?.name || "" : row.original.type === OrderTypeEnum.TAKE_OUT ? t('order.take-out') : t('order.delivery')
-        return <div className="text-sm">{location}</div>
-      },
-    },
-    {
-      accessorKey: 'pickupTime',
-      header: ({ column }) => (
-        <DataTableColumnHeader column={column} title={t('menu.pickupTime')} />
-      ),
-      cell: ({ row }) => {
-        const pickupTime = row.original.timeLeftTakeOut
-
-        return row.original.type === OrderTypeEnum.TAKE_OUT ? (
-          <div className={`text-sm ${pickupTime === 0 ? 'text-green-600' : 'text-destructive'}`}>
-            {pickupTime === 0
-              ? t('menu.immediately')
-              : pickupTime
-                ? `${t('menu.waiting')} ${pickupTime} ${t('menu.minutes')}`
-                : ""}
+        const order = row.original
+        const pickupTime = order.timeLeftTakeOut
+        const isTakeOut = order.type === OrderTypeEnum.TAKE_OUT
+        return (
+          <div className="flex flex-col gap-0.5 whitespace-nowrap">
+            <span className="text-sm">{getOrderTypeLabel(order)}</span>
+            {isTakeOut && pickupTime === 0 && (
+              <span className="text-xs text-green-600">{t('menu.immediately')}</span>
+            )}
+            {isTakeOut && !!pickupTime && (
+              <span className="text-xs text-destructive">
+                {`${t('menu.waiting')} ${pickupTime} ${t('menu.minutes')}`}
+              </span>
+            )}
           </div>
-        ) : (
-          <div className="text-sm">{row.original.type === OrderTypeEnum.AT_TABLE ? t('menu.dineIn') : row.original.type === OrderTypeEnum.TAKE_OUT ? t('order.take-out') : ''}</div>
         )
       },
     },
     {
-      accessorKey: 'orderStatus',
+      // Gộp "Phương thức" + "Mã giao dịch": mã giao dịch chỉ có ở đơn thanh toán thẻ
+      accessorKey: 'paymentMethod',
       header: ({ column }) => (
-        <DataTableColumnHeader column={column} title={t('order.orderStatus')} />
+        <DataTableColumnHeader column={column} title={t('order.paymentColumn')} />
       ),
       cell: ({ row }) => {
         const order = row.original
+        const transactionId = order.payment?.paymentMethod === PaymentMethod.CREDIT_CARD
+          ? order.payment?.transactionId
+          : ''
         return (
-          <div className="flex flex-col">
-            <OrderStatusBadge order={order} />
+          <div className="flex flex-col gap-0.5 min-w-0">
+            <span className="text-sm">{getPaymentMethodLabel(order) || '—'}</span>
+            {transactionId && (
+              <span className="text-xs truncate text-muted-foreground">{transactionId}</span>
+            )}
           </div>
         )
       },
     },
     {
       accessorKey: 'subtotal',
+      meta: { className: SHRINK_TO_CONTENT },
       header: ({ column }) => (
-        <DataTableColumnHeader column={column} title={t('order.subtotal')} />
+        <DataTableColumnHeader column={column} title={t('order.subtotal')} className="justify-end" />
       ),
-      cell: ({ row }) => {
-        const order = row.original
-        return (
-          <div className="text-sm">{formatCurrency(order?.subtotal || 0)}</div>
-        )
-      },
+      cell: ({ row }) => (
+        <div className="text-sm font-semibold text-right whitespace-nowrap tabular-nums">
+          {formatCurrency(row.original.subtotal || 0)}
+        </div>
+      ),
     },
-
+    {
+      // Chỉ hiện trạng thái đáng chú ý nhất thay vì 4 dòng đếm luôn hiện cả số 0
+      accessorKey: 'printerOrders',
+      meta: { className: SHRINK_TO_CONTENT },
+      header: ({ column }) => (
+        <DataTableColumnHeader column={column} title={t('order.invoicePrintColumn')} />
+      ),
+      cell: ({ row }) => <OrderPrintStatusBadge jobs={row.original.printerInvoices} />,
+    },
     {
       id: 'actions',
-      header: tCommon('common.action'),
+      meta: { className: SHRINK_TO_CONTENT },
+      header: () => <div className="text-right">{tCommon('common.action')}</div>,
       cell: ({ row }) => {
         const order = row.original
         const failedJobs = order.printerInvoices?.filter(job => job.status === PrinterJobStatus.FAILED) || []
         return (
-          <div>
+          // Chặn click lan lên dòng (mở sheet chi tiết), kể cả từ dialog/menu render qua portal
+          <div className="flex gap-1.5 justify-end items-center" onClick={(e) => e.stopPropagation()}>
+            {canCompleteOrder(order, userInfo?.role?.name) && (
+              <CompleteOrderDialog order={order} />
+            )}
+            <CallCustomerToGetOrderButton
+              orderSlug={order.slug}
+              label={t('order.callCustomerToGetOrder')}
+              iconOnly
+            />
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" className="p-0 w-8 h-8">
+                <Button variant="ghost" className="p-0 w-9 h-9">
                   <span className="sr-only">{tCommon('common.action')}</span>
                   <MoreHorizontal className="w-4 h-4" />
                 </Button>
@@ -355,6 +266,18 @@ export const useOrderHistoryColumns = (): ColumnDef<IOrder>[] => {
                   {tCommon('common.action')}
                 </DropdownMenuLabel>
 
+                {/* Export invoice */}
+                {order.status !== OrderStatus.PENDING && (
+                  <Button
+                    variant="ghost"
+                    className="flex gap-1 justify-start px-2 w-full text-sm"
+                    onClick={() => handleExportOrderInvoice(order)}
+                  >
+                    <DownloadIcon />
+                    {t('order.exportInvoice')}
+                  </Button>
+                )}
+
                 {/* Update payment */}
                 {order?.slug &&
                   order?.status === OrderStatus.PENDING &&
@@ -363,7 +286,6 @@ export const useOrderHistoryColumns = (): ColumnDef<IOrder>[] => {
                     <NavLink
                       to={`${ROUTE.STAFF_ORDER_PAYMENT}?order=${order.slug}`}
                       className="flex justify-start items-center w-full"
-                      onClick={(e) => e.stopPropagation()}
                     >
                       <Button
                         variant="ghost"
@@ -383,7 +305,6 @@ export const useOrderHistoryColumns = (): ColumnDef<IOrder>[] => {
                     <NavLink
                       to={`${ROUTE.STAFF_ORDER_MANAGEMENT}/${order.slug}/update`}
                       className="flex justify-start items-center w-full"
-                      onClick={(e) => e.stopPropagation()}
                     >
                       <Button
                         variant="ghost"
@@ -398,20 +319,13 @@ export const useOrderHistoryColumns = (): ColumnDef<IOrder>[] => {
 
                 {/* Create chef order */}
                 {order.chefOrders.length === 0 && (
-                  <div onClick={(e) => e.stopPropagation()}>
-                    <CreateChefOrderDialog
-                      order={order}
-                    />
-                  </div>
+                  <CreateChefOrderDialog order={order} />
                 )}
 
                 {/* Export payment */}
                 {order?.payment?.slug && order?.payment?.paymentMethod === PaymentMethod.BANK_TRANSFER && order?.payment?.statusCode === paymentStatus.PENDING && (
                   <Button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleExportPayment(order.payment!.slug);
-                    }}
+                    onClick={() => handleExportPayment(order.payment!.slug)}
                     variant="ghost"
                     className="flex gap-1 justify-start px-2 w-full"
                   >
@@ -427,19 +341,14 @@ export const useOrderHistoryColumns = (): ColumnDef<IOrder>[] => {
                     (order.status === OrderStatus.PAID || order.status === OrderStatus.COMPLETED) &&
                     order.payment?.statusCode === paymentStatus.COMPLETED
                   ) && (
-                    <div onClick={(e) => e.stopPropagation()}>
-                      <OutlineCancelOrderDialog order={order} />
-                    </div>
+                    <OutlineCancelOrderDialog order={order} />
                   )}
                 {order.status !== OrderStatus.PENDING && failedJobs.length > 0 ? (
                   <Button
                     disabled={isReprinting}
                     variant="ghost"
                     className="flex justify-start px-2 w-full text-xs xl:text-sm"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      handleReprintFailedOrderPrinterJobs(order)
-                    }}
+                    onClick={() => handleReprintFailedOrderPrinterJobs(order)}
                   >
                     {isReprinting && <Loader2 className="mr-2 animate-spin" />}
                     <DownloadIcon />

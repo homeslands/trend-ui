@@ -420,6 +420,8 @@
     "cannotUpdateAppliedVoucherForUserGroup": "Không thể cập nhật voucher đã áp dụng cho nhóm khách hàng",
     "policyValueMustBeInteger": "Giá trị nhập phải là một số",
     "callCustomerToGetOrderSuccess": "Gọi khách đến lấy đơn thành công",
+    "completeOrderSuccess": "Hoàn thành đơn thành công",
+    "orderCannotBeCompleted": "Chỉ đơn đã thanh toán hoặc đang giao mới được hoàn thành",
     "receiverNotFound": "Đơn hàng không có người nhận!",
     "languageNotFound": "Không tìm thấy ngôn ngữ",
     "notificationPermissionDenied": "Bạn đã từ chối quyền nhận thông báo. Vui lòng bật trong cài đặt trình duyệt.",

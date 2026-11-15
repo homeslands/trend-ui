@@ -1,5 +1,14 @@
 {
   "voucher": {
+    "validUntil": "Hiệu lực đến {{date}}",
+    "cardSelect": "Chọn",
+    "cardSelected": "Đã chọn",
+    "cardUnavailable": "Không khả dụng",
+    "discountShort": "Giảm",
+    "samePriceShort": "Đồng giá",
+    "expiresInDays": "Còn {{days}} ngày",
+    "minOrderShort": "Đơn tối thiểu {{value}}",
+    "remainingShort": "Còn {{percent}}% lượt",
     "loadMore": "Tải thêm",
     "loading": "Đang tải...",
     "active": "Có hiệu lực",

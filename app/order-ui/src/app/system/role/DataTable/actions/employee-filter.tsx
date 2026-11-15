@@ -52,6 +52,9 @@ export default function DataTableFilterOptions({
         <SelectItem value={`${Role.STAFF}`} className="text-xs">
           {tEmployee('employee.STAFF')}
         </SelectItem>
+        <SelectItem value={`${Role.WAITER}`} className="text-xs">
+          {tEmployee('employee.WAITER')}
+        </SelectItem>
         <SelectItem value={`${Role.CHEF}`} className="text-xs">
           {tEmployee('employee.CHEF')}
         </SelectItem>

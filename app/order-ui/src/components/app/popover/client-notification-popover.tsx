@@ -147,7 +147,8 @@ export default function ClientNotificationPopover() {
     if (notification.type === NOTIFICATION_TYPE.ORDER) {
       clearSelectedItems()
       setOrderSlug(notification.slug)
-      if (userInfo?.role.name === Role.STAFF) {
+      // Waiter cũng nhận thông báo đơn (BE gửi cho Staff + Waiter) → mở quản lý đơn như Staff
+      if (userInfo?.role.name === Role.STAFF || userInfo?.role.name === Role.WAITER) {
         navigate(`${ROUTE.STAFF_ORDER_MANAGEMENT}?slug=${orderSlug}`)
       } else if (userInfo?.role.name === Role.CHEF) {
         navigate(`${ROUTE.STAFF_CHEF_ORDER}?slug=${orderSlug}`)

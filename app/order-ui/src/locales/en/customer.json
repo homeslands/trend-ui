@@ -250,6 +250,7 @@
       "runNote4": "Customers who have not received a reward this year are skipped. Granting rewards runs on the 1 AM schedule and cannot be triggered manually.",
       "runConfirm": "Send now",
       "runSuccess": "Birthday greetings sent. The system is processing today's birthday list."
-    }
+    },
+    "createForOrder": "Create customer account"
   }
 }

@@ -2,10 +2,9 @@ import _ from 'lodash'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Clock, Loader2, MapPin, Notebook, Phone, Receipt, ShoppingCart, User } from 'lucide-react'
+import { Loader2, NotebookPen, ShoppingCart } from 'lucide-react'
 
 import {
-  Badge,
   Button,
   Dialog,
   DialogContent,
@@ -14,12 +13,20 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-  ScrollArea,
 } from '@/components/ui'
 
 import { ICreateOrderRequest, OrderTypeEnum } from '@/types'
 import { useCreateOrder, useCreateOrderWithoutLogin } from '@/hooks'
-import { buildDisplayItemMap, calculateCartItemDisplay, calculateCartTotals, formatCurrency, showErrorToast, showToast } from '@/utils'
+import {
+  buildDisplayItemMap,
+  calculateCartItemDisplay,
+  calculateCartTotals,
+  capitalizeFirstLetter,
+  formatCurrency,
+  formatPhoneNumber,
+  showErrorToast,
+  showToast,
+} from '@/utils'
 import { Role, ROUTE, PHONE_NUMBER_REGEX } from '@/constants'
 import { useUserStore, useBranchStore, useUpdateOrderStore, useOrderFlowStore, IOrderingData } from '@/stores'
 
@@ -60,6 +67,32 @@ export default function PlaceOrderDialog({ disabled, disabledText, onSuccessfulO
       : userInfo.branch?.slug;
 
   const cartTotals = calculateCartTotals(displayItems, order?.voucher || null)
+
+  // Loại đơn gộp với bàn: "Tại quán · Bàn 9" / "Mang đi" / "Giao hàng"
+  const orderTypeLine =
+    order?.type === OrderTypeEnum.AT_TABLE
+      ? [t('menu.dineIn'), order.tableName ? t('menu.tableLabel', { name: order.tableName }) : '']
+        .filter(Boolean)
+        .join(' · ')
+      : order?.type === OrderTypeEnum.DELIVERY
+        ? t('menu.delivery')
+        : t('menu.takeAway')
+  const deliveryLine = [
+    order?.deliveryAddress,
+    order?.deliveryPhone ? `${t('order.recipient')}: ${formatPhoneNumber(order.deliveryPhone)}` : '',
+  ].filter(Boolean).join(' · ')
+
+  // Chủ đơn là khách hàng thật → hiện tên + SĐT. Nhân viên đặt đơn mà chưa chọn khách thì giỏ
+  // gán chủ đơn là chính nhân viên → ghi "Khách lẻ" thay vì tên nhân viên. Khách tự đặt
+  // (không đăng nhập) thì không có dòng khách.
+  const hasCustomerOwner = !!order?.ownerFullName && order?.ownerRole === Role.CUSTOMER
+  const isStaffOrdering = !!userInfo && userInfo.role.name !== Role.CUSTOMER
+
+  // Chỉ hiện tạm tính khi có dòng giảm giá / phí làm tổng khác tạm tính
+  const hasBreakdown =
+    cartTotals.promotionDiscount > 0 ||
+    cartTotals.voucherDiscount > 0 ||
+    order?.type === OrderTypeEnum.DELIVERY
 
   const handleSubmit = (order: IOrderingData) => {
     if (!order) return
@@ -164,210 +197,177 @@ export default function PlaceOrderDialog({ disabled, disabledText, onSuccessfulO
         </Button>
       </DialogTrigger>
 
-      <DialogContent className="max-w-[22rem] rounded-md p-0 gap-0 sm:max-w-[48rem] h-[calc(100vh-8rem)] sm:h-[calc(100vh-10rem)]">
-        <DialogHeader className="p-4 h-fit">
-          <DialogTitle className="pb-2 border-b">
-            <div className="flex gap-2 items-center">
-              <div className="flex justify-center items-center p-1 w-8 h-8 rounded-lg bg-primary/20 text-primary">
-                <ShoppingCart className="w-4 h-4 text-primary" />
-              </div>
-              {t('order.create')}
-            </div>
+      {/* Đầu và chân cố định, chỉ phần giữa cuộn — trước đây danh sách món nằm trong một
+          vùng cuộn lồng có chiều cao cố định, đơn nhiều món chỉ thấy 1–2 món */}
+      <DialogContent className="flex flex-col gap-0 p-0 rounded-md max-w-[22rem] sm:max-w-[40rem] max-h-[calc(100vh-4rem)]">
+        <DialogHeader className="px-5 pt-5 pb-3 space-y-1 text-left border-b">
+          <DialogTitle className="flex gap-2 items-center">
+            <span className="flex justify-center items-center w-8 h-8 rounded-lg bg-primary/20 text-primary">
+              <ShoppingCart className="w-4 h-4" />
+            </span>
+            {t('order.create')}
           </DialogTitle>
           <DialogDescription className="text-sm text-muted-foreground">
             {t('order.confirmOrder')}
           </DialogDescription>
         </DialogHeader>
 
-        {/* Order Items List */}
-        <ScrollArea className="h-[calc(100vh-30rem)] sm:max-h-[calc(100vh-16rem)] px-4 flex flex-col gap-4">
-          {/* Order Info */}
-          <div className="flex flex-col gap-2">
-            <div className="flex justify-between items-center px-2 py-3 text-sm rounded-md border bg-muted-foreground/5">
-              <span className="flex gap-2 items-center text-muted-foreground">
-                <Receipt className="w-4 h-4" />
-                {t('order.orderType')}
-              </span>
-              <Badge className={`shadow-none ${order?.type === OrderTypeEnum.AT_TABLE ? '' : 'bg-blue-500/20 text-blue-500'}`}>
-                {order?.type === OrderTypeEnum.AT_TABLE ? t('menu.dineIn') : order?.type === OrderTypeEnum.DELIVERY ? t('menu.delivery') : t('menu.takeAway')}
-              </Badge>
-            </div>
-            {order?.timeLeftTakeOut !== undefined && (
-              <div className="flex justify-between px-2 py-3 text-sm rounded-md border bg-muted-foreground/5">
-                <span className="flex gap-2 items-center text-muted-foreground">
-                  <Clock className="w-4 h-4" />
-                  {t('menu.pickupTime')}
-                </span>
-                <Badge className="font-medium">
+        <div className="flex overflow-y-auto flex-col flex-1 gap-5 px-5 py-4 min-h-0">
+          {/* Thông tin đơn: lưới nhãn – giá trị (cùng kiểu sheet chi tiết đơn) */}
+          <dl className="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-4 gap-y-3 text-sm">
+            <dt className="text-muted-foreground">{t('order.orderTypeColumn')}</dt>
+            <dd className="flex flex-col gap-0.5 min-w-0">
+              <span className="font-medium">{orderTypeLine}</span>
+              {order?.type === OrderTypeEnum.TAKE_OUT && order.timeLeftTakeOut !== undefined && (
+                <span className={order.timeLeftTakeOut === 0 ? 'text-[13px] text-green-600' : 'text-[13px] text-destructive'}>
                   {order.timeLeftTakeOut === 0
                     ? t('menu.immediately')
                     : `${order.timeLeftTakeOut} ${t('menu.minutes')}`}
-                </Badge>
-              </div>
-            )}
-            {order?.tableName && (
-              <div className="flex justify-between px-2 py-3 text-sm rounded-md border bg-muted-foreground/5">
-                <span className="flex gap-2 items-center text-muted-foreground">
-                  <MapPin className="w-4 h-4" />
-                  {t('menu.tableName')}
                 </span>
-                <span className="font-medium">{order.tableName}</span>
-              </div>
-            )}
-            {order?.type === OrderTypeEnum.DELIVERY && order?.deliveryAddress && (
-              <div className="flex justify-between px-2 py-3 text-sm rounded-md border bg-muted-foreground/5">
-                <span className="flex gap-2 items-center text-muted-foreground">
-                  <MapPin className="w-4 h-4" />
-                  {t('menu.deliveryAddress')}
-                </span>
-                <span
-                  className="font-medium text-right max-w-[70%] whitespace-normal break-words"
-                  title={order.deliveryAddress}
-                >
-                  {order.deliveryAddress}
-                </span>
-              </div>
-            )}
-            {order?.type === OrderTypeEnum.DELIVERY && order?.deliveryPhone && (
-              <div className="flex justify-between px-2 py-3 text-sm rounded-md border bg-muted-foreground/5">
-                <span className="flex gap-2 items-center text-muted-foreground">
-                  <Phone className="w-4 h-4" />
-                  {t('menu.deliveryPhone')}
-                </span>
-                <span className="font-medium">{order.deliveryPhone}</span>
-              </div>
-            )}
-            {order?.ownerFullName && (
-              <div className="flex justify-between px-2 py-3 text-sm rounded-md border bg-muted-foreground/5">
-                <span className="flex gap-2 items-center text-muted-foreground">
-                  <User className="w-4 h-4" />
-                  {t('order.customer')}
-                </span>
-                <span className="font-medium">{order.ownerFullName}</span>
-              </div>
-            )}
-            {order?.ownerPhoneNumber && (
-              <div className="flex justify-between px-2 py-3 text-sm rounded-md border bg-muted-foreground/5">
-                <span className="flex gap-2 items-center text-muted-foreground">
-                  <Phone className="w-4 h-4" />
-                  {t('order.phoneNumber')}
-                </span>
-                <span className="font-medium">{order.ownerPhoneNumber}</span>
-              </div>
-            )}
-            {order?.description && (
-              <div className="flex justify-between px-2 py-3 text-sm rounded-md border bg-muted-foreground/5">
-                <span className="flex gap-2 items-center text-muted-foreground">
-                  <Notebook className="w-4 h-4" />
-                  {t('order.note')}
-                </span>
-                <span className="font-medium">{order.description}</span>
-              </div>
-            )}
-          </div>
-          <div className="flex flex-col gap-4 px-2 py-4 mt-6 border-t border-dashed border-muted-foreground/60">
-            {order?.orderItems.map((item, index) => (
-              <div key={index} className="flex justify-between items-center">
-                <div className="flex flex-col flex-1 gap-2">
-                  <p className="font-bold">{item.name}</p>
-                  <div className="flex gap-2">
-                    <Badge className="text-xs text-muted-foreground w-fit" variant="outline">Size {item.size.toUpperCase()}</Badge>
-                    <p className="text-sm text-muted-foreground">
-                      x{item.quantity}
-                    </p>
-                  </div>
-                </div>
-                {(() => {
-                  const finalPrice = (displayMap.get(item.id)?.finalPrice ?? 0) * item.quantity
-                  const original = (item.originalPrice ?? item.originalPrice ?? 0) * item.quantity
+              )}
+              {order?.type === OrderTypeEnum.DELIVERY && deliveryLine && (
+                <span className="text-[13px] text-muted-foreground break-words">{deliveryLine}</span>
+              )}
+            </dd>
 
-                  const hasDiscount = original > finalPrice
-
-                  return (
-                    <div className="flex relative gap-1 items-center">
-                      {hasDiscount ? (
-                        <>
-                          <span className="mr-1 line-through text-muted-foreground/70">
-                            {formatCurrency(original)}
-                          </span>
-                          <span className="font-bold text-primary">
-                            {formatCurrency(finalPrice)}
-                          </span>
-                        </>
-                      ) : (
-                        <span className="font-bold text-primary">
-                          {formatCurrency(finalPrice)}
+            {(hasCustomerOwner || isStaffOrdering) && (
+              <>
+                <dt className="text-muted-foreground">{t('order.customer')}</dt>
+                <dd className="flex flex-col gap-0.5 min-w-0">
+                  {hasCustomerOwner ? (
+                    <>
+                      <span className="font-medium">{order?.ownerFullName}</span>
+                      {order?.ownerPhoneNumber && (
+                        <span className="text-[13px] text-muted-foreground">
+                          {formatPhoneNumber(order.ownerPhoneNumber)}
                         </span>
                       )}
-                    </div>
-                  )
-                })()}
-              </div>
-            ))}
+                    </>
+                  ) : (
+                    // Nhân viên chưa chọn khách: giỏ gán chủ đơn là chính nhân viên — không phải khách
+                    <span className="font-medium">{t('order.walkInCustomer')}</span>
+                  )}
+                </dd>
+              </>
+            )}
+
+            {order?.description && (
+              <>
+                <dt className="text-muted-foreground">{t('order.note')}</dt>
+                <dd className="min-w-0">
+                  <span className="block px-2.5 py-2 text-orange-900 bg-orange-50 rounded-md dark:bg-orange-950 dark:text-orange-100">
+                    {order.description}
+                  </span>
+                </dd>
+              </>
+            )}
+          </dl>
+
+          {/* Món: số lượng trước tên, size chữ thường, ghi chú món hiện thành nhãn cam */}
+          <div className="overflow-hidden rounded-lg border">
+            <h3 className="px-4 py-2.5 text-sm font-semibold border-b bg-muted/50">
+              {t('order.itemsCount', { n: order?.orderItems.length ?? 0 })}
+            </h3>
+            {order?.orderItems.map((item) => {
+              const unitPrice = displayMap.get(item.id)?.finalPrice ?? 0
+              const lineTotal = unitPrice * item.quantity
+              const original = (item.originalPrice ?? 0) * item.quantity
+              const hasDiscount = original > lineTotal
+              return (
+                <div key={item.id} className="flex gap-4 items-start px-4 py-3 border-b last:border-b-0">
+                  <div className="flex flex-col flex-1 gap-0.5 min-w-0">
+                    <span className="text-sm font-semibold">
+                      <span className={`tabular-nums ${item.quantity > 1 ? 'text-primary' : 'text-muted-foreground'}`}>
+                        {`${item.quantity} ×`}
+                      </span>{' '}
+                      {item.name}
+                    </span>
+                    {item.size && (
+                      <span className="text-xs text-muted-foreground">{capitalizeFirstLetter(item.size)}</span>
+                    )}
+                    {item.note && (
+                      <span className="inline-flex gap-1 items-start self-start px-2 py-1 mt-1 max-w-full text-[13px] font-medium text-orange-800 bg-orange-50 rounded-md dark:bg-orange-950 dark:text-orange-200">
+                        <NotebookPen className="mt-0.5 w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span className="break-words min-w-0">{item.note}</span>
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-col gap-0.5 items-end text-sm tabular-nums shrink-0">
+                    <span className="font-semibold">{formatCurrency(lineTotal)}</span>
+                    {hasDiscount && (
+                      <span className="text-xs line-through text-muted-foreground">{formatCurrency(original)}</span>
+                    )}
+                    {item.quantity > 1 && (
+                      <span className="text-xs text-muted-foreground">
+                        {`${formatCurrency(unitPrice)} ${t('order.perUnit')}`}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
           </div>
-        </ScrollArea>
-        <DialogFooter className="p-4 h-fit">
-          {/* Total Amount */}
-          <div className="flex flex-col gap-1 justify-start items-start w-full">
-            <div className="flex gap-2 justify-between items-center w-full text-sm text-muted-foreground">
-              {t('order.subtotal')}:&nbsp;
-              <span>{`${formatCurrency(cartTotals.subTotalBeforeDiscount)}`}</span>
-            </div>
-            {cartTotals.promotionDiscount > 0 && (
-              <div className="flex gap-2 justify-between items-center w-full text-sm text-muted-foreground">
-                <span className="italic text-yellow-600">
-                  {t('order.promotionDiscount')}:&nbsp;
-                </span>
-                <span className="italic text-yellow-600">
-                  -{`${formatCurrency(cartTotals.promotionDiscount)}`}
-                </span>
-              </div>
+        </div>
+
+        <DialogFooter className="flex flex-col gap-3 px-5 py-4 border-t sm:flex-col sm:space-x-0">
+          {/* Tổng: tạm tính và các dòng giảm giá / phí chỉ hiện khi có (không còn "Mã giảm giá: -0 đ") */}
+          <div className="flex flex-col gap-1 w-full text-sm tabular-nums">
+            {hasBreakdown && (
+              <>
+                <div className="flex justify-between text-muted-foreground">
+                  <span>{t('order.tempTotal')}</span>
+                  <span>{formatCurrency(cartTotals.subTotalBeforeDiscount)}</span>
+                </div>
+                {cartTotals.promotionDiscount > 0 && (
+                  <div className="flex justify-between text-green-700">
+                    <span>{t('order.promotionDiscount')}</span>
+                    <span>−{formatCurrency(cartTotals.promotionDiscount)}</span>
+                  </div>
+                )}
+                {cartTotals.voucherDiscount > 0 && (
+                  <div className="flex justify-between text-green-700">
+                    <span>{t('order.voucher')}{order?.voucher?.title ? ` (${order.voucher.title})` : ''}</span>
+                    <span>−{formatCurrency(cartTotals.voucherDiscount)}</span>
+                  </div>
+                )}
+                {order?.type === OrderTypeEnum.DELIVERY && (
+                  <div className="flex justify-between text-muted-foreground">
+                    <span>{t('order.deliveryFee')}</span>
+                    <span>{formatCurrency(deliveryFee)}</span>
+                  </div>
+                )}
+              </>
             )}
-            <div className="flex gap-2 justify-between items-center w-full text-sm text-muted-foreground">
-              <span className="italic text-green-500">
-                {t('order.voucher')}:&nbsp;
-              </span>
-              <span className="italic text-green-500">
-                -{`${formatCurrency(cartTotals.voucherDiscount)}`}
-              </span>
+            <div className={`flex justify-between items-baseline ${hasBreakdown ? 'pt-2 mt-1 border-t' : ''}`}>
+              <span className="text-base font-semibold">{t('order.grandTotalPayment')}</span>
+              <span className="text-2xl font-extrabold text-primary">{formatCurrency(totalAmount)}</span>
             </div>
-            {order?.type === OrderTypeEnum.DELIVERY && (
-              <div className="flex gap-2 justify-between items-center w-full text-sm text-muted-foreground">
-                <span className="italic">{t('order.deliveryFee')}:&nbsp;</span>
-                <span className="italic tabular-nums">{formatCurrency(deliveryFee)}</span>
-              </div>
-            )}
-            <div className="flex gap-2 justify-between items-center pt-2 mt-4 w-full font-semibold border-t text-md">
-              <span>{t('order.totalPayment')}:&nbsp;</span>
-              <span className="text-2xl font-extrabold text-primary tabular-nums">
-                {formatCurrency(totalAmount)}
-              </span>
-            </div>
-            <div className='flex flex-row gap-2 justify-end mt-4 w-full'>
-              <Button
-                variant="outline"
-                onClick={() => setIsOpen(false)}
-                className="border border-gray-300 min-w-24"
-                disabled={isPending || isPendingWithoutLogin}
-              >
-                {tCommon('common.cancel')}
-              </Button>
-              {(() => {
-                const isDelivery = order?.type === OrderTypeEnum.DELIVERY
-                const phoneOk = !!order?.deliveryPhone && PHONE_NUMBER_REGEX.test(order.deliveryPhone || '')
-                const createDisabled = (isPending || isPendingWithoutLogin) || (isDelivery && (!order?.deliveryAddress || !phoneOk))
-                return (
-                  <Button onClick={() => {
-                    if (order) {
-                      handleSubmit(order)
-                    }
-                  }} disabled={createDisabled}>
-                    {(isPending || isPendingWithoutLogin) && <Loader2 className="w-4 h-4 animate-spin" />}
-                    {t('order.create')}
-                  </Button>
-                )
-              })()}
-            </div>
+          </div>
+
+          <div className="flex flex-row gap-2 justify-end w-full">
+            <Button
+              variant="outline"
+              onClick={() => setIsOpen(false)}
+              className="border border-gray-300 min-w-24"
+              disabled={isPending || isPendingWithoutLogin}
+            >
+              {tCommon('common.cancel')}
+            </Button>
+            {(() => {
+              const isDelivery = order?.type === OrderTypeEnum.DELIVERY
+              const phoneOk = !!order?.deliveryPhone && PHONE_NUMBER_REGEX.test(order.deliveryPhone || '')
+              const createDisabled = (isPending || isPendingWithoutLogin) || (isDelivery && (!order?.deliveryAddress || !phoneOk))
+              return (
+                <Button onClick={() => {
+                  if (order) {
+                    handleSubmit(order)
+                  }
+                }} disabled={createDisabled}>
+                  {(isPending || isPendingWithoutLogin) && <Loader2 className="w-4 h-4 animate-spin" />}
+                  {t('order.create')}
+                </Button>
+              )
+            })()}
           </div>
         </DialogFooter>
       </DialogContent>

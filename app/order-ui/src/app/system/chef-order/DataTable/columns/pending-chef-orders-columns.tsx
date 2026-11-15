@@ -2,7 +2,7 @@ import moment from 'moment'
 import { ColumnDef } from '@tanstack/react-table'
 import ejs from 'ejs'
 import { useTranslation } from 'react-i18next'
-import { DownloadIcon, Loader2, MoreHorizontal, ShoppingBag } from 'lucide-react'
+import { DownloadIcon, Loader2, MoreHorizontal } from 'lucide-react'
 
 import {
   Button,
@@ -53,12 +53,13 @@ import {
   ConfirmUpdateChefOrderStatusDialog,
 } from '@/components/app/dialog'
 import { ChefOrderStatusBadge } from '@/components/app/badge'
+import { CallCustomerToGetOrderButton } from '@/components/app/button'
 import { openPrintWindow, showToast } from '@/utils'
 import { Be_Vietnam_Pro_base64 } from '@/assets/font/base64';
 import { Logo } from '@/assets/images';
 import { useUserStore } from '@/stores'
 import { PrinterJobStatus } from '@/constants'
-import { useCallCustomerToGetOrder, useReprintFailedChefOrderPrinterJobs, useReprintFailedLabelPrinterJobs } from '@/hooks'
+import { useReprintFailedChefOrderPrinterJobs, useReprintFailedLabelPrinterJobs } from '@/hooks'
 
 const CHEF_ORDER_TEMPLATE = `<!DOCTYPE html>
 <html lang="vi">
@@ -304,7 +305,6 @@ export const usePendingChefOrdersColumns = ({ onSuccess }: { onSuccess?: () => v
   const { userInfo } = useUserStore()
   const { mutate: reprintFailedChefOrderJobs, isPending: isReprintingFailedChefOrderJobs } = useReprintFailedChefOrderPrinterJobs()
   const { mutate: reprintFailedLabelJobs, isPending: isReprintingFailedLabelJobs } = useReprintFailedLabelPrinterJobs()
-  const { mutate: callCustomerToGetOrder, isPending: isCallingCustomerToGetOrder } = useCallCustomerToGetOrder()
 
 
   const handleExportChefOrder = async (chefOrder: IChefOrders | undefined) => {
@@ -326,16 +326,6 @@ export const usePendingChefOrdersColumns = ({ onSuccess }: { onSuccess?: () => v
     const templateText = CHEF_ORDER_TICKET_TEMPLATE;
     return ejs.render(templateText, data);
   };
-
-  const handleCallCustomerToGetOrder = async (chefOrder: IChefOrders | undefined) => {
-    if (!chefOrder) return;
-    callCustomerToGetOrder(chefOrder.order.slug, {
-      onSuccess: () => {
-        showToast(tToast('toast.callCustomerToGetOrderSuccess'))
-        onSuccess?.()
-      }
-    })
-  }
 
   const exportChefOrderTicket = async (chefOrder: IChefOrders | undefined) => {
     if (!chefOrder || !chefOrder.chefOrderItems?.length) return;
@@ -482,16 +472,13 @@ export const usePendingChefOrdersColumns = ({ onSuccess }: { onSuccess?: () => v
       ),
       cell: ({ row }) => {
         const chefOrder = row.original
+        if (!chefOrder.order?.slug) return null
         return (
-          <Button disabled={isCallingCustomerToGetOrder} variant="outline" className='text-xs xl:text-sm' onClick={(e) => {
-            e.stopPropagation()
-            handleCallCustomerToGetOrder(chefOrder)
-          }}
-          >
-            {isCallingCustomerToGetOrder && <Loader2 className="mr-2 animate-spin" />}
-            {!isCallingCustomerToGetOrder && <ShoppingBag className="w-4 h-4" />}
-            {t('chefOrder.callCustomerToGetOrder')}
-          </Button>
+          <CallCustomerToGetOrderButton
+            orderSlug={chefOrder.order.slug}
+            label={t('chefOrder.callCustomerToGetOrder')}
+            onSuccess={onSuccess}
+          />
         )
       }
     },

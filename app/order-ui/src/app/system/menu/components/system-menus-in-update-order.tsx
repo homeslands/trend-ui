@@ -127,7 +127,7 @@ export default function SystemMenusInUpdateOrder({ menu, isLoading }: IMenuProps
             {group.items.map((item) => (
               <div
                 key={item.slug}
-                className="flex flex-col justify-between rounded-xl border min-h-[10rem] xl:min-h-[15rem] shadow-xl hover:shadow-2xl transition-all duration-300"
+                className="flex flex-col justify-between rounded-xl border min-h-[10rem] xl:min-h-[15rem] shadow-xl"
               >
                 {/* Image Section with Discount Tag */}
                 <div className="flex flex-col gap-0">
