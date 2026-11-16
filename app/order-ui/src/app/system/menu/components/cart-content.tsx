@@ -20,15 +20,14 @@ import {
   Input,
   ScrollArea,
 } from '@/components/ui'
-import { CustomerSearchInput } from '@/components/app/input'
+import { CustomerSearchInput, CartOrderNoteRow, ItemNoteChip, ItemNoteEditor, ItemNoteTrigger } from '@/components/app/input'
 import { IOrderingData, useOrderFlowStore, useUserStore } from '@/stores'
 import { CreateCustomerDialog, CreateOrderDialog } from '@/components/app/dialog'
 import { calculateCartItemDisplay, calculateCartTotals, formatCurrency, parseKm, showErrorToast, showToast, showErrorToastMessage, useCalculateDeliveryFee } from '@/utils'
 import { getValidatingFromCustomerChange } from '@/utils'
 import { OrderTypeSegmented, PickupTimeSelect } from '@/components/app/select'
 import { IOrderItem, OrderTypeEnum } from '@/types'
-import { CartItemCard, ItemNoteChip, ItemNoteEditor, ItemNoteTrigger, SystemCartItemRow } from './system-cart-item-row'
-import { CartOrderNoteRow } from './cart-order-note-row'
+import { CartItemCard, SystemCartItemRow } from './system-cart-item-row'
 import { StaffVoucherListSheet } from '@/components/app/sheet'
 import { APPLICABILITY_RULE, Role, VOUCHER_TYPE } from '@/constants'
 import { useValidateVoucher } from '@/hooks'

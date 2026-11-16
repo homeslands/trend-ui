@@ -2,10 +2,7 @@ import { useEffect, useState, useCallback, useMemo } from 'react'
 import moment from 'moment'
 import { useTranslation } from 'react-i18next'
 import {
-  Check,
-  Info,
   ChevronRight,
-  Copy,
   TicketPercent,
 } from 'lucide-react'
 
@@ -18,12 +15,11 @@ import {
   Button,
   ScrollArea,
   Input,
-  Progress,
   Label,
   SheetFooter,
-  Checkbox,
 } from '@/components/ui'
 import { VoucherQrScanButton } from '@/components/app/button'
+import { VoucherTicketCard } from '@/components/app/card'
 import {
   usePagination,
   useViewportHeight,
@@ -34,7 +30,7 @@ import {
   useVoucherCartFix,
   useVoucherScanRejection,
 } from '@/hooks'
-import { formatCurrency, isVoucherApplicableToCartItems, showErrorToast, showToast, normalizeVoucherCartLines } from '@/utils'
+import {  isVoucherApplicableToCartItems, showErrorToast, showToast, normalizeVoucherCartLines } from '@/utils'
 import { isVoucherExpired, isVoucherInActiveTimeWindow } from '@/utils/voucher-time'
 import {
   IValidateVoucherRequest,
@@ -43,8 +39,6 @@ import {
   IOrder,
 } from '@/types'
 import { useOrderFlowStore, useThemeStore, useUserStore } from '@/stores'
-import { cn } from '@/lib/utils'
-import { LogoIcon } from '@/assets/images'
 import { Role, VOUCHER_TYPE, VOUCHER_USAGE_FREQUENCY_UNIT } from '@/constants'
 
 export default function StaffVoucherListSheetInPayment({
@@ -67,7 +61,6 @@ export default function StaffVoucherListSheetInPayment({
   const [localVoucherList, setLocalVoucherList] = useState<IVoucher[]>([])
   const [selectedVoucher, setSelectedVoucher] = useState<string>('')
   // Voucher đang mở phần "Điều kiện" ngay trong thẻ (thay cho tooltip / popover đè lên thẻ khác)
-  const [expandedConditionSlug, setExpandedConditionSlug] = useState<string | null>(null)
   const [inputValue, setInputValue] = useState<string>('')
   // Voucher vừa quét từ QR. Phải giữ riêng ra vì effect gom trang bên dưới có
   // `localVoucherList.length` trong deps: chính cú unshift của luồng quét làm length đổi
@@ -695,262 +688,31 @@ export default function StaffVoucherListSheetInPayment({
     return firstError?.message || ''
   }
 
-  const renderVoucherCard = (voucher: IVoucher) => {
+  // Món trong đơn — món áp dụng của voucher trùng thì in đậm trong phần điều kiện
+  const cartProductSlugs = new Set(
+    nonGiftOrderItems.map((item) => item.variant?.product?.slug).filter((slug): slug is string => !!slug),
+  )
 
-    // Hiển thị thời gian theo endDate thực tế (cho badge)
-    const expiryTextForBadge = (endDate: string) => {
-      const now = moment()
-      const end = moment.utc(endDate).local() // Convert UTC to local timezone
-      const diff = moment.duration(end.diff(now))
-
-      if (diff.asSeconds() <= 0) {
-        // Hết hạn thì fix cứng 0h 0m
-        return t('voucher.expiresInHoursMinutes', { hours: 0, minutes: 0 })
-      }
-
-      if (diff.asHours() < 24) {
-        // Dưới 24h: hiển thị "X giờ Y phút"
-        const hours = Math.floor(diff.asHours())
-        const minutes = Math.floor(diff.asMinutes()) % 60
-        return t('voucher.expiresInHoursMinutes', { hours, minutes })
-      }
-
-      // Từ 24h trở lên: chỉ ghi số ngày — giờ phút lẻ không giúp gì khi còn nhiều ngày
-      return t('voucher.expiresInDays', { days: Math.floor(diff.asDays()) })
-    }
-
-    // Hiển thị thời gian cộng thêm 30 phút (cho list - có thể dùng sau)
-    // const _expiryText = (endDate: string) => {
-    //   const now = moment()
-    //   const end = moment.utc(endDate).local().add(30, 'minutes') // Cộng thêm 30 phút
-    //   const diff = moment.duration(end.diff(now))
-
-    //   if (diff.asSeconds() <= 0) {
-    //     // Hết hạn thì fix cứng 0h 0m
-    //     return t('voucher.expiresInHoursMinutes', { hours: 0, minutes: 0 })
-    //   }
-
-    //   if (diff.asHours() < 24) {
-    //     // Dưới 24h: hiển thị "X giờ Y phút"
-    //     const hours = Math.floor(diff.asHours())
-    //     const minutes = Math.floor(diff.asMinutes()) % 60
-    //     return t('voucher.expiresInHoursMinutes', { hours, minutes })
-    //   }
-
-    //   // Từ 24h trở lên: hiển thị "X ngày Y giờ Z phút"
-    //   const days = Math.floor(diff.asDays())
-    //   const hours = Math.floor(diff.asHours()) % 24
-    //   const minutes = Math.floor(diff.asMinutes()) % 60
-    //   return t('voucher.expiresInDaysHoursMinutes', { days, hours, minutes })
-    // }
-    const isValid = isVoucherValid(voucher)
-    const errorMessage = getVoucherErrorMessage(voucher)
-    const cartFixHint = getVoucherCartFix(voucher)?.hint
-    const isOutOfStockError = errorMessage === t('voucher.outOfStock')
-    const isSelected = isVoucherSelected(voucher.slug)
-    const isSelectedButInvalid = isSelected && !isValid
-    const isCurrentlyApplied = orderData?.voucher?.slug === voucher.slug
-    const canSelect = (isValid && voucher.remainingUsage > 0) || isCurrentlyApplied
-    const isConditionOpen = expandedConditionSlug === voucher.slug
-
-    // Món áp dụng: món có trong đơn lên đầu và in đậm, để nhân viên thấy ngay voucher khớp món nào
-    const cartProductSlugs = new Set(nonGiftOrderItems.map((item) => item.variant?.product?.slug))
-    const voucherProducts = [...(voucher.voucherProducts ?? [])].sort(
-      (a, b) => Number(cartProductSlugs.has(b.product.slug)) - Number(cartProductSlugs.has(a.product.slug)),
-    )
-
-    const usagePercentage = Math.round((voucher.remainingUsage / voucher.maxUsage) * 100)
-    // Dòng giá trị lớn: "10% Giảm", "20.000 ₫ Giảm", "Đồng giá 29.000 ₫"
-    const valueText =
-      voucher.type === VOUCHER_TYPE.PERCENT_ORDER ? `${voucher.value}%` : formatCurrency(voucher.value)
-    const isSamePrice = voucher.type === VOUCHER_TYPE.SAME_PRICE_PRODUCT
-    const valueCaption = isSamePrice ? t('voucher.samePriceShort') : t('voucher.discountShort')
-    const isDimmed = !isValid && !isCurrentlyApplied
-    const endMoment = moment.utc(voucher.endDate).local()
-    const notchBorderClass = isSelected
-      ? isSelectedButInvalid
-        ? 'border-2 border-destructive'
-        : 'border-2 border-amber-600'
-      : ''
-
-    return (
-      // Thẻ dạng vé dọc: phần trên (giá trị, tên, hiệu lực, lượt còn lại) · đường răng cưa có hai
-      // vết khuyết ở mép trái/phải · phần dưới (mã, điều kiện, nút Chọn). Nền kem, logo in chìm.
-      <div
-        key={voucher.slug}
-        className={cn(
-          'overflow-hidden relative rounded-lg transition-colors',
-          'has-[[role=checkbox]:focus-visible]:ring-2 has-[[role=checkbox]:focus-visible]:ring-inset has-[[role=checkbox]:focus-visible]:ring-amber-600',
-          isDimmed ? 'bg-muted/60' : 'bg-amber-50 dark:bg-amber-950/40',
-          isSelected
-            ? isSelectedButInvalid
-              ? 'ring-2 ring-inset ring-destructive'
-              : 'ring-2 ring-inset ring-amber-600'
-            : '',
-          isDimmed && 'opacity-70',
-        )}
-      >
-        {/* Mộc TREND in chìm ở góc trên phải như dấu đóng tràn mép: hai vòng tròn (ngoài liền,
-            trong nét đứt) bọc logo, nghiêng nhẹ; vé cắt bớt phần tràn ra ngoài (overflow-hidden) */}
-        <div
-          aria-hidden="true"
-          className="flex absolute -top-10 -right-8 justify-center items-center w-52 h-52 rounded-full border-4 border-amber-800 opacity-[0.06] -rotate-[15deg] pointer-events-none select-none dark:border-amber-300"
-        >
-          <div className="flex justify-center items-center w-44 h-44 rounded-full border-2 border-dashed border-amber-800 dark:border-amber-300">
-            <img
-              src={LogoIcon}
-              alt=""
-              className="object-contain w-40 h-40 mix-blend-multiply"
-            />
-          </div>
-        </div>
-
-        {/* Ô chọn thật (ẩn) — nút "Chọn" ở góc dưới và phần trên của vé đều trỏ tới nó */}
-        <Checkbox
-          id={voucher.slug}
-          checked={selectedVoucher === voucher.slug}
-          onCheckedChange={(checked) => {
-            setSelectedVoucher(checked ? voucher.slug : '')
-          }}
-          disabled={!canSelect}
-          aria-label={voucher.title}
-          className="sr-only"
-        />
-
-        {/* Phần trên */}
-        <label
-          htmlFor={voucher.slug}
-          className={cn('flex relative flex-col gap-1 px-5 pt-4 pb-3', canSelect ? 'cursor-pointer' : 'cursor-not-allowed')}
-        >
-          <span className={cn('flex flex-wrap gap-x-1.5 items-baseline', isDimmed ? 'text-muted-foreground' : 'text-amber-800 dark:text-amber-300')}>
-            {isSamePrice && <span className="text-base font-bold">{valueCaption}</span>}
-            <span className="text-2xl font-extrabold tracking-tight">{valueText}</span>
-            {!isSamePrice && <span className="text-xl font-bold">{valueCaption}</span>}
-          </span>
-          <span className="text-sm font-medium break-words text-foreground">{voucher.title}</span>
-          <span className="text-xs text-muted-foreground">
-            {t('voucher.validUntil', { date: endMoment.format('DD/MM/YYYY HH:mm') })}
-            <span className={isDimmed ? '' : 'text-amber-700 dark:text-amber-400'}> · {expiryTextForBadge(voucher.endDate)}</span>
-          </span>
-          <span className="text-xs text-muted-foreground">
-            {t('voucher.minOrderShort', { value: formatCurrency(voucher.minOrderValue) })}
-          </span>
-
-          {/* Số lượng còn lại */}
-          <span className="flex gap-2 items-center mt-1">
-            {isOutOfStockError ? (
-              <span className="text-xs text-destructive">{t('voucher.outOfStock')}</span>
-            ) : (
-              <>
-                <Progress value={usagePercentage} className="flex-1 h-1.5 bg-amber-100 dark:bg-amber-900" />
-                <span className="text-[11px] whitespace-nowrap text-muted-foreground tabular-nums">
-                  {t('voucher.remainingShort', { percent: usagePercentage })}
-                </span>
-              </>
-            )}
-          </span>
-
-          {errorMessage && !isOutOfStockError && (
-            <span className="text-xs text-destructive">{errorMessage}</span>
-          )}
-          {cartFixHint && <span className="text-xs text-muted-foreground">{cartFixHint}</span>}
-        </label>
-
-        {/* Đường răng cưa + hai vết khuyết bán nguyệt ở mép trái / phải (cùng màu nền sheet).
-            Khi chọn, vết khuyết có viền cùng màu viền thẻ để viền chạy vòng theo vết khuyết —
-            không có nó, hình tròn nền trắng đè lên viền (vẽ bên trong thẻ) làm viền bị đứt. */}
-        <div className="relative mx-5 border-t-2 border-dashed border-amber-300/80 dark:border-amber-800" aria-hidden="true">
-          <span className={cn('absolute -left-7 -top-[9px] w-4 h-4 rounded-full bg-background', notchBorderClass)} />
-          <span className={cn('absolute -right-7 -top-[9px] w-4 h-4 rounded-full bg-background', notchBorderClass)} />
-        </div>
-
-        {/* Phần dưới: mã · điều kiện · Chọn */}
-        <div className="flex relative gap-2 items-center px-5 py-2">
-          <span className="inline-flex gap-1 items-center text-xs text-muted-foreground">
-            {t('voucher.code')}:
-            <span className="font-semibold tracking-wide text-foreground">{voucher.code}</span>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="w-6 h-6 hover:bg-amber-100"
-              aria-label={t('voucher.copyCode')}
-              title={t('voucher.copyCode')}
-              onClick={() => handleCopyCode(voucher.code)}
-            >
-              <Copy className="w-3.5 h-3.5 text-amber-700" />
-            </Button>
-          </span>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            aria-expanded={isConditionOpen}
-            className="gap-1 px-1.5 h-7 text-xs font-normal text-muted-foreground hover:bg-amber-100"
-            onClick={() => setExpandedConditionSlug(isConditionOpen ? null : voucher.slug)}
-          >
-            {t('voucher.condition')}
-            <Info className="w-3.5 h-3.5" />
-          </Button>
-          <div className="flex-1" />
-          <label
-            htmlFor={voucher.slug}
-            className={cn(
-              'inline-flex gap-1 items-center text-sm font-semibold underline underline-offset-4',
-              !canSelect
-                ? 'no-underline cursor-not-allowed text-muted-foreground'
-                : isSelected
-                  ? 'cursor-pointer text-amber-800 dark:text-amber-300'
-                  : 'cursor-pointer text-amber-700 dark:text-amber-400',
-            )}
-          >
-            {!canSelect ? (
-              t('voucher.cardUnavailable')
-            ) : isSelected ? (
-              <>
-                <Check className="w-4 h-4" />
-                {t('voucher.cardSelected')}
-              </>
-            ) : (
-              t('voucher.cardSelect')
-            )}
-          </label>
-        </div>
-
-        {isConditionOpen && (
-          <ul className="flex relative flex-col gap-1 px-5 pb-3 pl-9 text-xs list-disc text-muted-foreground">
-            {voucher.isVerificationIdentity && <li>{t('voucher.needVerifyIdentity')}</li>}
-            {voucher.numberOfUsagePerUser && (
-              <li>
-                {t('voucher.numberOfUsagePerUser')}: {voucher.numberOfUsagePerUser}
-              </li>
-            )}
-            {voucher.maxItems && voucher.maxItems > 0 && (
-              <li>{t('voucher.maxItemsDetail', { value: voucher.maxItems })}</li>
-            )}
-            {getUsageFrequencyText(voucher) && (
-              <li>
-                {t('voucher.usageFrequencyUnit')}: {getUsageFrequencyText(voucher)}
-              </li>
-            )}
-            {voucherProducts.length > 0 && (
-              <li>
-                {t('voucher.products')}:{' '}
-                {voucherProducts.map((vp, index) => (
-                  <span key={vp.product.slug}>
-                    <span className={cartProductSlugs.has(vp.product.slug) ? 'font-semibold text-foreground' : ''}>
-                      {vp.product.name}
-                    </span>
-                    {index < voucherProducts.length - 1 && ', '}
-                  </span>
-                ))}
-              </li>
-            )}
-          </ul>
-        )}
-      </div>
-    )
-  }
+  // Thẻ dạng vé dùng chung cho mọi sheet chọn voucher (components/app/card/voucher-ticket-card)
+  const renderVoucherCard = (voucher: IVoucher) => (
+    <VoucherTicketCard
+      key={voucher.slug}
+      voucher={voucher}
+      isValid={isVoucherValid(voucher)}
+      errorMessage={getVoucherErrorMessage(voucher)}
+      hint={getVoucherCartFix(voucher)?.hint}
+      isSelected={!!isVoucherSelected(voucher.slug)}
+      isCurrentlyApplied={orderData?.voucher?.slug === voucher.slug}
+      cartProductSlugs={cartProductSlugs}
+      usageFrequencyText={getUsageFrequencyText(voucher) || undefined}
+      onCopyCode={handleCopyCode}
+      selection={{
+          mode: 'checkbox',
+          checked: selectedVoucher === voucher.slug,
+          onCheckedChange: (checked) => setSelectedVoucher(checked ? voucher.slug : ''),
+        }}
+    />
+  )
 
   return (
     <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>

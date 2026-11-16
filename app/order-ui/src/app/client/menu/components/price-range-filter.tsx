@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { SlidersHorizontal } from 'lucide-react'
 
 import {
   Button,
@@ -11,7 +12,7 @@ import {
 
 import { useBranchStore, useMenuFilterStore } from '@/stores'
 import { DualRangeSlider } from './dual-range-slider'
-import { formatCurrency, formatCurrencyWithSymbol } from '@/utils'
+import { formatCurrency, formatCurrencyWithSymbol, hasActivePriceFilter } from '@/utils'
 import { FILTER_VALUE } from '@/constants'
 import { cn } from '@/lib'
 
@@ -29,6 +30,8 @@ export default function PriceRangeFilter() {
     { label: '60K – 80K', min: 60000, max: 80000 },
     { label: '> 80K', min: 80000, max: FILTER_VALUE.MAX_PRICE },
   ]
+
+  const isFilterActive = hasActivePriceFilter(menuFilter)
 
   const isPresetActive = (min: number, max: number) => {
     return menuFilter.minPrice === min && menuFilter.maxPrice === max
@@ -96,8 +99,16 @@ export default function PriceRangeFilter() {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="outline" className="flex gap-2 items-center">
-          {t('menu.priceRangeFilter')}
+        <Button
+          variant="outline"
+          aria-label={t('menu.priceRangeFilter')}
+          className="flex relative gap-2 items-center px-3 h-11 rounded-full shrink-0 sm:px-4"
+        >
+          <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
+          <span className="hidden sm:inline">{t('menu.filter')}</span>
+          {isFilterActive && (
+            <span className="absolute top-2 right-2 w-2 h-2 rounded-full sm:static bg-primary" aria-hidden="true" />
+          )}
         </Button>
       </PopoverTrigger>
       <PopoverContent className="mt-6 w-80">

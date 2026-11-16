@@ -40,7 +40,7 @@ export default function CartActions({ pricing, blockers }: CartActionsProps) {
     // layout cha chỉ chừa chỗ cho nội dung trong luồng, không cứu được phần tử sticky vốn
     // neo theo khung nhìn. Từ `md` trở lên bottom-nav không được render nữa (`useIsMobile`
     // dùng ngưỡng 768px) nên trả về `bottom-0`, và lúc đó mới cần tự chừa safe-area.
-    <div className="sticky bottom-[calc(5rem+env(safe-area-inset-bottom))] z-10 flex flex-col gap-2 -mx-4 border-t bg-white px-4 pb-4 pt-3 dark:bg-background md:bottom-0 md:pb-[calc(1rem+env(safe-area-inset-bottom))] lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0 lg:pt-0 dark:lg:bg-transparent">
+    <div className="sticky bottom-[calc(5rem+env(safe-area-inset-bottom))] z-10 flex flex-col gap-2 -mx-4 border-t bg-white px-4 pb-4 pt-3 dark:bg-background md:bottom-0 md:pb-[calc(1rem+env(safe-area-inset-bottom))] lg:static lg:mx-0 lg:rounded-b-md lg:border lg:border-t-0 lg:p-4 lg:pt-0 dark:lg:bg-transparent">
       {blockers.length > 0 && (
         <ul className="flex flex-col gap-1.5">
           {blockers.map((blocker) => {
