@@ -52,6 +52,8 @@ export default function StaffVoucherListSheet() {
   const [localVoucherList, setLocalVoucherList] = useState<IVoucher[]>([])
   const [selectedVoucher, setSelectedVoucher] = useState<string>('')
   const [appliedVoucher, setAppliedVoucher] = useState<string>('')
+  // Voucher đang tick trong sheet; chỉ áp / gỡ khi bấm "Hoàn tất"
+  const [tempSelectedVoucher, setTempSelectedVoucher] = useState<string>('')
   // Pagination state for load more
   const [currentPage, setCurrentPage] = useState(1)
   const [hasMore, setHasMore] = useState(true)
@@ -169,6 +171,35 @@ export default function StaffVoucherListSheet() {
       }
     }
   }, [cartItems, removeVoucher, addVoucher, setAppliedVoucher, setSelectedVoucher, setSheetOpen, tToast, validateVoucher, isVoucherSelected, isCustomerOwner, userInfo?.slug])
+
+  // Mỗi lần mở sheet (hoặc voucher trên đơn đổi): ô chọn khớp với voucher đang áp
+  useEffect(() => {
+    setTempSelectedVoucher(cartItems?.voucher?.slug ?? '')
+  }, [sheetOpen, cartItems?.voucher?.slug])
+
+  const handleCompleteSelection = () => {
+    const currentVoucher = cartItems?.voucher
+
+    if (!tempSelectedVoucher) {
+      // Bỏ tick voucher đang áp → gỡ (handleToggleVoucher đi nhánh gỡ)
+      if (currentVoucher) handleToggleVoucher(currentVoucher)
+      setSheetOpen(false)
+      return
+    }
+
+    if (currentVoucher?.slug === tempSelectedVoucher) {
+      setSheetOpen(false)
+      return
+    }
+
+    const selectedVoucherData = localVoucherList.find((v) => v.slug === tempSelectedVoucher)
+    if (!selectedVoucherData) {
+      showErrorToast(1000)
+      return
+    }
+    // Voucher chưa áp → handleToggleVoucher đi nhánh áp (validate rồi đóng sheet)
+    handleToggleVoucher(selectedVoucherData)
+  }
 
   const handleQrResolved = useCallback(
     (voucher: IVoucher) => {
@@ -552,12 +583,16 @@ export default function StaffVoucherListSheet() {
       isValid={isVoucherValid(voucher)}
       errorMessage={getVoucherErrorMessage(voucher)}
       hint={getVoucherCartFix(voucher)?.hint}
-      isSelected={!!isVoucherSelected(voucher.slug)}
+      isSelected={tempSelectedVoucher === voucher.slug}
       isCurrentlyApplied={cartItems?.voucher?.slug === voucher.slug}
       cartProductSlugs={cartProductSlugs}
       usageFrequencyText={getUsageFrequencyText(voucher) || undefined}
       onCopyCode={handleCopyCode}
-      selection={{ mode: 'toggle', onToggle: () => handleToggleVoucher(voucher) }}
+      selection={{
+        mode: 'checkbox',
+        checked: tempSelectedVoucher === voucher.slug,
+        onCheckedChange: (checked) => setTempSelectedVoucher(checked ? voucher.slug : ''),
+      }}
     />
   )
 
@@ -702,7 +737,7 @@ export default function StaffVoucherListSheet() {
             </div>
           </ScrollArea>
           <SheetFooter className="shrink-0 p-4">
-            <Button className="w-full" onClick={() => setSheetOpen(false)}>
+            <Button className="w-full" onClick={() => handleCompleteSelection()}>
               {t('voucher.complete')}
             </Button>
           </SheetFooter>

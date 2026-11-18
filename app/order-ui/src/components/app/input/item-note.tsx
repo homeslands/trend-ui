@@ -25,15 +25,18 @@ const splitNote = (note: string) =>
 interface IItemNoteEditorProps {
   item: IOrderItem
   onDone: () => void
+  /** Lưu ghi chú; mặc định ghi vào giỏ tạo đơn (màn sửa đơn truyền hàm ghi vào bản nháp) */
+  onSaveNote?: (itemId: string, note: string) => void
 }
 
 /**
  * Ô nhập ghi chú món: mở là có sẵn con trỏ, Enter hoặc bấm ra ngoài là lưu.
  * Xoá hết chữ rồi lưu thì món trở về nút "Ghi chú".
  */
-export function ItemNoteEditor({ item, onDone }: IItemNoteEditorProps) {
+export function ItemNoteEditor({ item, onDone, onSaveNote }: IItemNoteEditorProps) {
   const { t } = useTranslation('menu')
-  const addNote = useOrderFlowStore((state) => state.addNote)
+  const addOrderingNote = useOrderFlowStore((state) => state.addNote)
+  const addNote = onSaveNote ?? addOrderingNote
   const [value, setValue] = useState(item.note || '')
   // Ghi chú lúc mở ô — để Esc trả về đúng bản này (nhãn nhanh đã ghi thẳng vào store)
   const [originalNote] = useState(item.note || '')

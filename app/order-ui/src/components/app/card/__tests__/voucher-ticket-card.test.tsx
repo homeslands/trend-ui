@@ -49,15 +49,28 @@ describe('VoucherTicketCard', () => {
     expect(screen.getByText('Chưa đủ giá trị đơn')).toBeInTheDocument()
   })
 
-  it('kiểu toggle: chưa áp thì "Dùng", đang áp thì "Bỏ" (kể cả khi đã không hợp lệ)', async () => {
-    const onToggle = vi.fn()
-    const { rerender } = render(<VoucherTicketCard {...base} selection={{ mode: 'toggle', onToggle }} />)
-    await userEvent.click(screen.getByRole('button', { name: 'voucher.use' }))
-    expect(onToggle).toHaveBeenCalledTimes(1)
+  it('bấm vào thân thẻ cũng chọn được voucher', async () => {
+    const onCheckedChange = vi.fn()
+    render(<VoucherTicketCard {...base} selection={{ mode: 'checkbox', checked: false, onCheckedChange }} />)
 
-    rerender(<VoucherTicketCard {...base} isValid={false} isSelected selection={{ mode: 'toggle', onToggle }} />)
-    await userEvent.click(screen.getByRole('button', { name: 'voucher.remove' }))
-    expect(onToggle).toHaveBeenCalledTimes(2)
+    await userEvent.click(screen.getByText(voucher.title))
+    expect(onCheckedChange).toHaveBeenCalledWith(true)
+  })
+
+  it('voucher đang áp đã thành không hợp lệ: vẫn bỏ chọn được', async () => {
+    const onCheckedChange = vi.fn()
+    render(
+      <VoucherTicketCard
+        {...base}
+        isValid={false}
+        isSelected
+        isCurrentlyApplied
+        selection={{ mode: 'checkbox', checked: true, onCheckedChange }}
+      />,
+    )
+
+    await userEvent.click(screen.getByText(voucher.title))
+    expect(onCheckedChange).toHaveBeenCalledWith(false)
   })
 
   it('điều kiện: món có trong đơn in đậm và lên đầu; nút sao chép mã', async () => {
@@ -67,7 +80,7 @@ describe('VoucherTicketCard', () => {
         {...base}
         onCopyCode={onCopyCode}
         cartProductSlugs={new Set(['p-b'])}
-        selection={{ mode: 'toggle', onToggle: vi.fn() }}
+        selection={{ mode: 'checkbox', checked: false, onCheckedChange: vi.fn() }}
       />,
     )
     await userEvent.click(screen.getByRole('button', { name: /voucher.condition/ }))

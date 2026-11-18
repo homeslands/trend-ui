@@ -1,6 +1,6 @@
 import _ from 'lodash'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, Trash2, TriangleAlert, ShoppingCart } from 'lucide-react'
+import { ShoppingCart } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -15,84 +15,22 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   AlertDialogTrigger,
-  Badge,
   Button,
-  Input,
   ScrollArea,
 } from '@/components/ui'
-import { CustomerSearchInput, CartOrderNoteRow, ItemNoteChip, ItemNoteEditor, ItemNoteTrigger } from '@/components/app/input'
+import { CustomerSearchInput, CartOrderNoteRow } from '@/components/app/input'
 import { IOrderingData, useOrderFlowStore, useUserStore } from '@/stores'
 import { CreateCustomerDialog, CreateOrderDialog } from '@/components/app/dialog'
 import { calculateCartItemDisplay, calculateCartTotals, formatCurrency, parseKm, showErrorToast, showToast, showErrorToastMessage, useCalculateDeliveryFee } from '@/utils'
 import { getValidatingFromCustomerChange } from '@/utils'
 import { OrderTypeSegmented, PickupTimeSelect } from '@/components/app/select'
-import { IOrderItem, OrderTypeEnum } from '@/types'
-import { CartItemCard, SystemCartItemRow } from './system-cart-item-row'
+import { OrderTypeEnum } from '@/types'
+import { CustomPriceCartItem, SystemCartItemRow } from './system-cart-item-row'
+import { CartFulfillmentStatus } from './cart-fulfillment-status'
+import { CartVoucherBadge } from './cart-voucher-badge'
 import { StaffVoucherListSheet } from '@/components/app/sheet'
-import { APPLICABILITY_RULE, Role, VOUCHER_TYPE } from '@/constants'
+import { Role, VOUCHER_TYPE } from '@/constants'
 import { useValidateVoucher } from '@/hooks'
-
-function CustomPriceCartItem({
-  item,
-  onPriceChange,
-  onRemove,
-  highlight = false,
-}: {
-  item: IOrderItem
-  onPriceChange: (v: number) => void
-  onRemove: () => void
-  highlight?: boolean
-}) {
-  const { t } = useTranslation(['menu'])
-  const [raw, setRaw] = useState((item.customPrice ?? 0) > 0 ? String(item.customPrice) : '')
-  const [isEditingNote, setIsEditingNote] = useState(false)
-
-  return (
-    <CartItemCard highlight={highlight} editing={isEditingNote}>
-      {/* Tên + giá đã nhập */}
-      <div className="flex gap-3 justify-between items-start">
-        <span className="min-w-0 text-sm font-semibold leading-snug break-words xl:text-[15px]">
-          {item.name}
-        </span>
-        <span className="text-sm font-semibold whitespace-nowrap tabular-nums text-orange-700 shrink-0 xl:text-[15px]">
-          {(item.customPrice ?? 0) > 0 ? formatCurrency(item.customPrice ?? 0) : '—'}
-        </span>
-      </div>
-
-      {/* Nhập giá + ghi chú + xoá */}
-      <div className="flex gap-2 items-center">
-        <Input
-          type="number"
-          min={0}
-          placeholder={t('menu.enterCustomPrice')}
-          className="flex-1 h-8 text-sm border-orange-300 focus-visible:ring-orange-400"
-          value={raw}
-          onChange={(e) => {
-            setRaw(e.target.value)
-            const parsed = parseFloat(e.target.value)
-            if (!isNaN(parsed) && parsed >= 0) onPriceChange(parsed)
-          }}
-        />
-        {!item.note && !isEditingNote && <ItemNoteTrigger onClick={() => setIsEditingNote(true)} />}
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={onRemove}
-          aria-label={t('menu.removeItem')}
-          className="shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
-        >
-          <Trash2 className="w-4 h-4" />
-        </Button>
-      </div>
-
-      {isEditingNote ? (
-        <ItemNoteEditor item={item} onDone={() => setIsEditingNote(false)} />
-      ) : (
-        item.note && <ItemNoteChip note={item.note} onClick={() => setIsEditingNote(true)} />
-      )}
-    </CartItemCard>
-  )
-}
 
 /**
  * Bàn / thông tin giao của đơn, hiện ngay dưới loại đơn. Thiếu thì có nút đi thẳng tới
@@ -108,35 +46,18 @@ function CartFulfillmentRow({ onGoToTab }: { onGoToTab: (tab: 'table' | 'deliver
   }
 
   const isDelivery = cartItems?.type === OrderTypeEnum.DELIVERY
-  const isReady = isDelivery ? isDeliveryInfoComplete(cartItems) : !!cartItems?.table
-  const tab = isDelivery ? 'delivery' : 'table'
-
-  if (isReady) {
-    return (
-      <div className="flex gap-2 items-center py-1 pr-1 pl-3 rounded-md border min-h-10">
-        <Check className="w-4 h-4 text-green-600 shrink-0" aria-hidden="true" />
-        <span className="flex-1 min-w-0 text-sm font-semibold truncate">
-          {isDelivery
-            ? cartItems?.deliveryAddress
-            : t('menu.tableLabel', { name: cartItems?.tableName || cartItems?.table })}
-        </span>
-        <Button variant="ghost" size="sm" className="font-semibold text-primary" onClick={() => onGoToTab(tab)}>
-          {isDelivery ? t('menu.changeDeliveryInfo') : t('menu.changeTable')}
-        </Button>
-      </div>
-    )
-  }
 
   return (
-    <div className="flex gap-2 items-center py-1 pr-1 pl-3 bg-orange-50 rounded-md border border-orange-300 min-h-11 dark:bg-orange-950">
-      <TriangleAlert className="w-4 h-4 text-orange-700 shrink-0 dark:text-orange-300" aria-hidden="true" />
-      <span className="flex-1 min-w-0 text-sm font-semibold text-orange-800 dark:text-orange-200">
-        {isDelivery ? t('menu.deliveryInfoMissing') : t('menu.noSelectedTable')}
-      </span>
-      <Button size="sm" className="text-white" onClick={() => onGoToTab(tab)}>
-        {isDelivery ? t('menu.enterDeliveryInfo') : t('menu.selectTable')}
-      </Button>
-    </div>
+    <CartFulfillmentStatus
+      isDelivery={isDelivery}
+      isReady={isDelivery ? isDeliveryInfoComplete(cartItems) : !!cartItems?.table}
+      label={
+        isDelivery
+          ? cartItems?.deliveryAddress
+          : t('menu.tableLabel', { name: cartItems?.tableName || cartItems?.table })
+      }
+      onGoToTab={onGoToTab}
+    />
   )
 }
 
@@ -149,7 +70,6 @@ export function CartContent() {
   const { t } = useTranslation(['menu'])
   const { t: tCommon } = useTranslation(['common'])
   const { t: tToast } = useTranslation(['toast'])
-  const { t: tVoucher } = useTranslation(['voucher'])
   const { userInfo } = useUserStore()
   const [, setSearchParams] = useSearchParams()
   const { removeVoucher, getCartItems, removeOrderingItem, removeOrderingCustomer, updateOrderingItemCustomPrice } = useOrderFlowStore()
@@ -466,48 +386,7 @@ export function CartContent() {
               khung với ghi chú đơn sẽ thành khung lồng khung */}
           {!hasCustomPriceItems && <StaffVoucherListSheet />}
 
-          {cartItems.voucher && (
-            <Badge variant="outline" className="self-start px-1.5 text-[11px] font-medium border-primary text-primary">
-              {(() => {
-                const voucher = cartItems.voucher
-                if (!voucher) return null
-
-                const { type, value, applicabilityRule: rule } = voucher
-
-                // Mô tả phần giá trị khuyến mãi
-                const discountValueText =
-                  type === VOUCHER_TYPE.PERCENT_ORDER
-                    ? tVoucher('voucher.percentDiscount', { value }) // "Giảm {value}%"
-                    : type === VOUCHER_TYPE.FIXED_VALUE
-                      ? tVoucher('voucher.fixedDiscount', { value: formatCurrency(value) }) // "Giảm {value}₫"
-                      : type === VOUCHER_TYPE.SAME_PRICE_PRODUCT
-                        ? tVoucher('voucher.samePriceProduct', { value: formatCurrency(value) }) // "Đồng giá {value}₫"
-                        : ''
-
-                // Mô tả điều kiện áp dụng (rule)
-                const ruleText =
-                  rule === APPLICABILITY_RULE.ALL_REQUIRED
-                    ? tVoucher(
-                      type === VOUCHER_TYPE.SAME_PRICE_PRODUCT
-                        ? 'voucher.requireAllSamePrice'
-                        : type === VOUCHER_TYPE.PERCENT_ORDER
-                          ? 'voucher.requireAllPercent'
-                          : 'voucher.requireAllFixed'
-                    )
-                    : rule === APPLICABILITY_RULE.AT_LEAST_ONE_REQUIRED
-                      ? tVoucher(
-                        type === VOUCHER_TYPE.SAME_PRICE_PRODUCT
-                          ? 'voucher.requireAtLeastOneSamePrice'
-                          : type === VOUCHER_TYPE.PERCENT_ORDER
-                            ? 'voucher.requireAtLeastOnePercent'
-                            : 'voucher.requireAtLeastOneFixed'
-                      )
-                      : ''
-
-                return `${discountValueText} ${ruleText}`
-              })()}
-            </Badge>
-          )}
+          {cartItems.voucher && <CartVoucherBadge voucher={cartItems.voucher} />}
 
           {/* Tổng: chỉ hiện tạm tính và các dòng giảm giá / phí khi có */}
           <div className="flex flex-col gap-1 text-sm tabular-nums">

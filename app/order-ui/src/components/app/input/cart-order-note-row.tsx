@@ -9,15 +9,18 @@ import { cn } from '@/lib/utils'
 interface ICartOrderNoteRowProps {
   // Ghi chú đơn hiện tại (orderingData.description)
   note: string
+  /** Lưu ghi chú đơn; mặc định ghi vào giỏ tạo đơn (màn sửa đơn truyền hàm ghi vào bản nháp) */
+  onSave?: (note: string) => void
 }
 
 /**
  * Ghi chú cho cả đơn, thu gọn thành một dòng thay cho ô nhập 3 dòng luôn mở.
  * Bấm để mở ô nhập (có sẵn con trỏ); Enter hoặc bấm ra ngoài là lưu.
  */
-export function CartOrderNoteRow({ note }: ICartOrderNoteRowProps) {
+export function CartOrderNoteRow({ note, onSave }: ICartOrderNoteRowProps) {
   const { t } = useTranslation('menu')
-  const addOrderNote = useOrderFlowStore((state) => state.addOrderNote)
+  const addOrderingNote = useOrderFlowStore((state) => state.addOrderNote)
+  const addOrderNote = onSave ?? addOrderingNote
   const [isEditing, setIsEditing] = useState(false)
   const [value, setValue] = useState(note)
 

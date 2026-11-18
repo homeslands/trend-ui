@@ -1062,6 +1062,7 @@ export default function PaymentPage() {
                     <Button
                       variant="outline"
                       disabled={isDisabled || isPendingGetOrderProvisionalBill}
+                      className="h-auto min-h-9 min-w-0 px-3 py-2 leading-tight text-center whitespace-normal"
                       onClick={() => handleGetOrderProvisionalBill(slug as string)}
                     >
                       {isPendingGetOrderProvisionalBill ? <ButtonLoading /> : <FileText className="w-4 h-4" />}
@@ -1070,6 +1071,7 @@ export default function PaymentPage() {
                     <Button
                       variant="outline"
                       disabled={isDisabled || isPendingAutoPrintTemporaryPayment}
+                      className="h-auto min-h-9 min-w-0 px-3 py-2 leading-tight text-center whitespace-normal"
                       onClick={() => handleAutoPrintTemporaryPayment()}
                     >
                       {isPendingAutoPrintTemporaryPayment ? <ButtonLoading /> : <Printer className="w-4 h-4" />}

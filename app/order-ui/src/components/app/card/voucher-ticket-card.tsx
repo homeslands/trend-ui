@@ -11,13 +11,14 @@ import { IVoucher } from '@/types'
 import { formatCurrency } from '@/utils'
 
 /**
- * Hai kiểu chọn đang có trong các sheet voucher:
- * - `checkbox`: tick chọn rồi bấm "Hoàn tất" ở chân sheet (giỏ khách, màn thanh toán)
- * - `toggle`: bấm là áp / bỏ ngay (giỏ nhân viên, sửa đơn)
+ * Mọi sheet voucher chọn cùng một kiểu: tick chọn (bấm thân thẻ hoặc chữ "Chọn")
+ * rồi bấm "Hoàn tất" ở chân sheet mới áp / gỡ.
  */
-export type VoucherTicketSelection =
-  | { mode: 'checkbox'; checked: boolean; onCheckedChange: (checked: boolean) => void }
-  | { mode: 'toggle'; onToggle: () => void }
+export type VoucherTicketSelection = {
+  mode: 'checkbox'
+  checked: boolean
+  onCheckedChange: (checked: boolean) => void
+}
 
 interface IVoucherTicketCardProps {
   voucher: IVoucher
@@ -73,7 +74,6 @@ export default function VoucherTicketCard({
     : ''
   // id = slug: các test hiện có của sheet bấm vào `#<slug>`
   const checkboxId = voucher.slug
-  const isCheckbox = selection.mode === 'checkbox'
 
   // Món áp dụng: món có trong đơn lên đầu và in đậm
   const voucherProducts = [...(voucher.voucherProducts ?? [])].sort(
@@ -94,7 +94,7 @@ export default function VoucherTicketCard({
     return t('voucher.expiresInDays', { days: Math.floor(diff.asDays()) })
   }
 
-  // Nội dung phần trên; kiểu checkbox thì cả phần này là nhãn của ô chọn (bấm vào là chọn)
+  // Nội dung phần trên; cả phần này là nhãn của ô chọn (bấm vào là chọn)
   const topContent = (
     <>
       <span className={cn('flex flex-wrap gap-x-1.5 items-baseline', isDimmed ? 'text-muted-foreground' : 'text-amber-800 dark:text-amber-300')}>
@@ -149,24 +149,18 @@ export default function VoucherTicketCard({
         </div>
       </div>
 
-      {selection.mode === 'checkbox' && (
-        <Checkbox
-          id={checkboxId}
-          checked={selection.checked}
-          onCheckedChange={(checked) => selection.onCheckedChange(checked === true)}
-          disabled={!canSelect}
-          aria-label={voucher.title}
-          className="sr-only"
-        />
-      )}
+      <Checkbox
+        id={checkboxId}
+        checked={selection.checked}
+        onCheckedChange={(checked) => selection.onCheckedChange(checked === true)}
+        disabled={!canSelect}
+        aria-label={voucher.title}
+        className="sr-only"
+      />
 
-      {isCheckbox ? (
-        <label htmlFor={checkboxId} className={cn(topClass, canSelect ? 'cursor-pointer' : 'cursor-not-allowed')}>
-          {topContent}
-        </label>
-      ) : (
-        <div className={topClass}>{topContent}</div>
-      )}
+      <label htmlFor={checkboxId} className={cn(topClass, canSelect ? 'cursor-pointer' : 'cursor-not-allowed')}>
+        {topContent}
+      </label>
 
       {/* Đường răng cưa + hai vết khuyết ở mép trái / phải; khi chọn, vết khuyết có viền cùng màu
           viền thẻ để viền chạy vòng theo vết khuyết thay vì bị đứt */}
@@ -204,49 +198,28 @@ export default function VoucherTicketCard({
         </Button>
         <div className="flex-1" />
 
-        {selection.mode === 'checkbox' ? (
-          <label
-            htmlFor={checkboxId}
-            className={cn(
-              'inline-flex gap-1 items-center text-sm font-semibold underline underline-offset-4',
-              !canSelect
-                ? 'no-underline cursor-not-allowed text-muted-foreground'
-                : isSelected
-                  ? 'cursor-pointer text-amber-800 dark:text-amber-300'
-                  : 'cursor-pointer text-amber-700 dark:text-amber-400',
-            )}
-          >
-            {!canSelect ? (
-              t('voucher.cardUnavailable')
-            ) : isSelected ? (
-              <>
-                <Check className="w-4 h-4" />
-                {t('voucher.cardSelected')}
-              </>
-            ) : (
-              t('voucher.cardSelect')
-            )}
-          </label>
-        ) : isSelected ? (
-          // Đang áp: luôn cho bỏ, kể cả khi voucher đã thành không hợp lệ
-          <button
-            type="button"
-            onClick={selection.onToggle}
-            className="text-sm font-semibold underline underline-offset-4 text-destructive"
-          >
-            {t('voucher.remove')}
-          </button>
-        ) : canSelect ? (
-          <button
-            type="button"
-            onClick={selection.onToggle}
-            className="text-sm font-semibold text-amber-700 underline underline-offset-4 dark:text-amber-400"
-          >
-            {t('voucher.use')}
-          </button>
-        ) : (
-          <span className="text-sm font-semibold text-muted-foreground">{t('voucher.cardUnavailable')}</span>
-        )}
+        <label
+          htmlFor={checkboxId}
+          className={cn(
+            'inline-flex gap-1 items-center text-sm font-semibold underline underline-offset-4',
+            !canSelect
+              ? 'no-underline cursor-not-allowed text-muted-foreground'
+              : isSelected
+                ? 'cursor-pointer text-amber-800 dark:text-amber-300'
+                : 'cursor-pointer text-amber-700 dark:text-amber-400',
+          )}
+        >
+          {!canSelect ? (
+            t('voucher.cardUnavailable')
+          ) : isSelected ? (
+            <>
+              <Check className="w-4 h-4" />
+              {t('voucher.cardSelected')}
+            </>
+          ) : (
+            t('voucher.cardSelect')
+          )}
+        </label>
       </div>
 
       {isConditionOpen && (

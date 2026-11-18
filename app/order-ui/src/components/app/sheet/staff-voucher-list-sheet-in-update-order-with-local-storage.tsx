@@ -55,6 +55,8 @@ export default function StaffVoucherListSheetInUpdateOrderWithLocalStorage() {
   const [localVoucherList, setLocalVoucherList] = useState<IVoucher[]>([])
   const [selectedVoucher, setSelectedVoucher] = useState<string>('')
   const [appliedVoucher, setAppliedVoucher] = useState<string>('')
+  // Voucher đang tick trong sheet; chỉ áp / gỡ khi bấm "Hoàn tất"
+  const [tempSelectedVoucher, setTempSelectedVoucher] = useState<string>('')
   const [removedVouchers, setRemovedVouchers] = useState<IVoucher[]>([])
   const isRemovingVoucherRef = useRef(false)
   // Pagination state for load more
@@ -268,6 +270,35 @@ export default function StaffVoucherListSheetInUpdateOrderWithLocalStorage() {
       })
     }
   }, [orderDraft, updatingData?.originalOrder, isVoucherSelected, setAppliedVoucher, setSelectedVoucher, setRemovedVouchers, tToast, validateVoucher, addVoucher, removeVoucher, userInfo?.slug, isCustomerOwner, removeDraftVoucher])
+
+  // Mỗi lần mở sheet (hoặc voucher trên đơn đổi): ô chọn khớp với voucher đang áp
+  useEffect(() => {
+    setTempSelectedVoucher(orderDraft?.voucher?.slug ?? '')
+  }, [sheetOpen, orderDraft?.voucher?.slug])
+
+  const handleCompleteSelection = () => {
+    const currentVoucher = orderDraft?.voucher
+
+    if (!tempSelectedVoucher) {
+      // Bỏ tick voucher đang áp → gỡ (handleToggleVoucher đi nhánh gỡ)
+      if (currentVoucher) handleToggleVoucher(currentVoucher)
+      setSheetOpen(false)
+      return
+    }
+
+    if (currentVoucher?.slug === tempSelectedVoucher) {
+      setSheetOpen(false)
+      return
+    }
+
+    const selectedVoucherData = localVoucherList.find((v) => v.slug === tempSelectedVoucher)
+    if (!selectedVoucherData) {
+      showErrorToast(1000)
+      return
+    }
+    // Voucher chưa áp → handleToggleVoucher đi nhánh áp (validate rồi đóng sheet)
+    handleToggleVoucher(selectedVoucherData)
+  }
 
   const handleQrResolved = useCallback(
     (voucher: IVoucher) => {
@@ -828,12 +859,16 @@ export default function StaffVoucherListSheetInUpdateOrderWithLocalStorage() {
       isValid={isVoucherValid(voucher)}
       errorMessage={getVoucherErrorMessage(voucher)}
       hint={getVoucherCartFix(voucher)?.hint}
-      isSelected={!!isVoucherSelected(voucher.slug)}
+      isSelected={tempSelectedVoucher === voucher.slug}
       isCurrentlyApplied={orderDraft?.voucher?.slug === voucher.slug}
       cartProductSlugs={cartProductSlugs}
       usageFrequencyText={getUsageFrequencyText(voucher) || undefined}
       onCopyCode={handleCopyCode}
-      selection={{ mode: 'toggle', onToggle: () => handleToggleVoucher(voucher) }}
+      selection={{
+        mode: 'checkbox',
+        checked: tempSelectedVoucher === voucher.slug,
+        onCheckedChange: (checked) => setTempSelectedVoucher(checked ? voucher.slug : ''),
+      }}
     />
   )
 
@@ -978,7 +1013,7 @@ export default function StaffVoucherListSheetInUpdateOrderWithLocalStorage() {
             </div>
           </ScrollArea>
           <SheetFooter className="shrink-0 p-4">
-            <Button className="w-full" onClick={() => setSheetOpen(false)}>
+            <Button className="w-full" onClick={() => handleCompleteSelection()}>
               {t('voucher.complete')}
             </Button>
           </SheetFooter>

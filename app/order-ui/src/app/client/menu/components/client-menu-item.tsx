@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { NavLink } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { Minus, Plus } from 'lucide-react'
@@ -8,7 +9,7 @@ import { Button } from '@/components/ui'
 import { ProductImage } from '@/assets/images'
 import { cn } from '@/lib/utils'
 import { formatCurrency, getMenuItemPriceInfo, isMenuItemAvailable } from '@/utils'
-import { getRemainingStock, useMenuCart } from '../hooks/use-menu-cart'
+import { getRemainingStock, useMenuCart, useMenuCartTarget } from '../hooks/use-menu-cart'
 
 interface IClientMenuItemProps {
   item: IMenuItem
@@ -24,6 +25,8 @@ interface IClientMenuItemProps {
 export function ClientMenuItem({ item, onChooseOptions }: IClientMenuItemProps) {
   const { t } = useTranslation('menu')
   const { quantityOf, findPlainLine, addItem, setLineQuantity } = useMenuCart()
+  // Đang sửa đơn: không dẫn sang trang chi tiết món (trang đó thêm vào giỏ tạo đơn, không vào đơn đang sửa)
+  const linkToDetail = useMenuCartTarget() === 'ordering'
 
   const product = item.product
   const variants = product.variants ?? []
@@ -67,10 +70,8 @@ export function ClientMenuItem({ item, onChooseOptions }: IClientMenuItemProps) 
         !available && 'opacity-60',
       )}
     >
-      <NavLink
-        to={detailUrl}
-        tabIndex={-1}
-        aria-hidden="true"
+      <ImageWrapper
+        to={linkToDetail ? detailUrl : undefined}
         className="block overflow-hidden relative w-24 h-24 rounded-xl shrink-0 bg-muted sm:w-full sm:h-40 sm:rounded-none"
       >
         <img src={imageSrc} alt="" loading="lazy" className="object-cover w-full h-full" />
@@ -89,13 +90,17 @@ export function ClientMenuItem({ item, onChooseOptions }: IClientMenuItemProps) 
             {t('menu.outOfStock')}
           </span>
         )}
-      </NavLink>
+      </ImageWrapper>
 
       <div className="flex flex-col flex-1 gap-1 min-w-0 sm:gap-0.5 sm:p-3">
         <h3 className="text-[0.95rem] font-semibold leading-snug line-clamp-2 sm:line-clamp-1">
-          <NavLink to={detailUrl} className="hover:text-primary">
-            {product.name}
-          </NavLink>
+          {linkToDetail ? (
+            <NavLink to={detailUrl} className="hover:text-primary">
+              {product.name}
+            </NavLink>
+          ) : (
+            product.name
+          )}
         </h3>
         {product.description && (
           <p className="text-[0.8rem] truncate text-muted-foreground">{product.description}</p>
@@ -170,5 +175,15 @@ export function ClientMenuItem({ item, onChooseOptions }: IClientMenuItemProps) 
         </div>
       </div>
     </article>
+  )
+}
+
+// Ảnh món: là link sang trang chi tiết khi có `to`, ngược lại chỉ là khung ảnh
+function ImageWrapper({ to, className, children }: { to?: string; className: string; children: ReactNode }) {
+  if (!to) return <div className={className}>{children}</div>
+  return (
+    <NavLink to={to} tabIndex={-1} aria-hidden="true" className={className}>
+      {children}
+    </NavLink>
   )
 }
