@@ -1,257 +1,43 @@
-// import axios, {
-//   AxiosInstance,
-//   AxiosRequestConfig,
-//   AxiosResponse,
-//   InternalAxiosRequestConfig,
-// } from 'axios'
-// import NProgress from 'nprogress'
-// import moment from 'moment'
-
-// import { useCurrentUrlStore, useRequestStore } from '@/stores'
-// import { useAuthStore } from '@/stores'
-// import { IApiResponse, IRefreshTokenResponse } from '@/types'
-// import { baseURL, ROUTE } from '@/constants'
-// import { useLoadingStore } from '@/stores'
-// import { showErrorToast } from './toast'
-// import { isValidRedirectUrl } from './current-url-manager'
-
-// NProgress.configure({ showSpinner: false, trickleSpeed: 200 })
-
-// let isRefreshing = false
-// let failedQueue: {
-//   resolve: (token: string) => void
-//   reject: (error: unknown) => void
-// }[] = []
-
-// const processQueue = (error: unknown, token: string | null = null) => {
-//   failedQueue.forEach((prom) => {
-//     if (token) {
-//       prom.resolve(token)
-//     } else {
-//       prom.reject(error)
-//     }
-//   })
-//   failedQueue = []
-// }
-
-// const isTokenExpired = (expiryTime: string): boolean => {
-//   const currentDate = moment()
-//   const expireDate = moment(expiryTime)
-//   return currentDate.isAfter(expireDate)
-// }
-
-// const axiosInstance: AxiosInstance = axios.create({
-//   baseURL,
-//   timeout: 10000,
-//   withCredentials: true,
-// })
-// // Public routes configuration
-// const publicRoutes = [
-//   { path: /^\/auth\/login$/, methods: ['post'] },
-//   { path: /^\/auth\/register$/, methods: ['post'] },
-//   { path: /^\/auth\/refresh$/, methods: ['post'] },
-//   { path: /^\/auth\/forgot-password$/, methods: ['post'] },
-//   { path: /^\/auth\/forgot-password\/token$/, methods: ['post'] },
-//   { path: /^\/orders\/public$/, methods: ['post'] },
-//   { path: /^\/orders\/[^/]+$/, methods: ['get'] }, // get order by slug
-//   { path: /^\/orders\/[^/]+\/public$/, methods: ['delete'] }, // delete order by slug
-//   { path: /^\/invoice\/export\/public$/, methods: ['post'] }, // export public order invoice
-//   { path: /^\/menu\/specific\/public$/, methods: ['get'] },
-//   { path: /^\/payment\/initiate\/public$/, methods: ['post'] },
-//   { path: /^\/products\/[^/]+$/, methods: ['get'] }, // get product by slug
-//   { path: /^\/products$/, methods: ['get'] },
-//   { path: /^\/tables$/, methods: ['get'] },
-//   { path: /^\/branch$/, methods: ['get'] },
-//   { path: /^\/menu-item\/[^/]+$/, methods: ['get'] },
-//   { path: /^\/product-analysis\/top-sell\/branch\/[^/]+$/, methods: ['get'] },
-//   { path: /^\/catalogs$/, methods: ['get'] },
-//   { path: /^\/voucher\/order\/public$/, methods: ['get'] },
-//   { path: /^\/voucher\/specific\/public$/, methods: ['get'] },
-//   { path: /^\/voucher\/validate\/public$/, methods: ['post'] },
-//   { path: /^\/orders\/[^/]+\/voucher\/public$/, methods: ['patch'] },
-//   { path: /^\/banner$/, methods: ['get'] },
-//   { path: /^\/static-page\/[^/]+$/, methods: ['get'] },
-// ]
-
-// const isPublicRoute = (url: string, method: string): boolean => {
-//   return publicRoutes.some(
-//     (route) => route.path.test(url) && route.methods.includes(method),
-//   )
-// }
-
-// // Consolidated request interceptor
-// axiosInstance.interceptors.request.use(
-//   async (config: InternalAxiosRequestConfig) => {
-//     const authStore = useAuthStore.getState()
-//     // const {clearCart} = useCartItemStore()
-//     const { setCurrentUrl, shouldUpdateUrl } = useCurrentUrlStore.getState()
-//     const {
-//       token,
-//       expireTime,
-//       refreshToken,
-//       setExpireTime,
-//       setToken,
-//       setLogout,
-//       setRefreshToken,
-//       setExpireTimeRefreshToken,
-//       setIsRefreshing,
-//       isAuthenticated,
-//     } = authStore
-
-//     if (config.url) {
-//       if (isPublicRoute(config.url, config.method || '')) return config
-//     }
-
-//     if (!isAuthenticated()) {
-//       return Promise.reject(new Error('User is not authenticated'))
-//     }
-
-//     if (expireTime && isTokenExpired(expireTime) && !isRefreshing) {
-//       isRefreshing = true
-//       setIsRefreshing(true) // Đồng bộ với store
-//       try {
-//         const response: AxiosResponse<IApiResponse<IRefreshTokenResponse>> =
-//           await axios.post(`${baseURL}/auth/refresh`, {
-//             refreshToken,
-//             accessToken: token,
-//           })
-
-//         const newToken = response.data.result.accessToken
-//         setToken(newToken)
-//         setRefreshToken(response.data.result.refreshToken)
-//         setExpireTime(response.data.result.expireTime)
-//         setExpireTimeRefreshToken(response.data.result.expireTimeRefreshToken)
-//         processQueue(null, newToken)
-//       } catch (error) {
-//         processQueue(error, null)
-//         // clearCart()
-//         setLogout()
-//         showErrorToast(1017)
-//         // Chỉ lưu currentUrl nếu nó là valid redirect URL và cần update
-//         const currentUrl = window.location.pathname
-//         if (
-//           currentUrl !== ROUTE.LOGIN &&
-//           isValidRedirectUrl(currentUrl) &&
-//           shouldUpdateUrl(currentUrl)
-//         ) {
-//           setCurrentUrl(currentUrl)
-//         }
-//         // Không dùng window.location.href mà để React Router handle
-//         // window.location.href = ROUTE.LOGIN
-//       } finally {
-//         isRefreshing = false
-//         setIsRefreshing(false) // Đồng bộ với store
-//       }
-//     } else if (isRefreshing) {
-//       return new Promise((resolve, reject) => {
-//         failedQueue.push({
-//           resolve: (currentToken: string) => {
-//             config.headers['Authorization'] = `Bearer ${currentToken}`
-//             resolve(config)
-//           },
-//           reject: (error: unknown) => {
-//             reject(error)
-//           },
-//         })
-//       })
-//     }
-
-//     if (token) {
-//       config.headers['Authorization'] = `Bearer ${token}`
-//       if (!(config as CustomAxiosRequestConfig).doNotShowLoading) {
-//         useLoadingStore.getState().setIsLoading(true)
-//         const requestStore = useRequestStore.getState()
-//         if (requestStore.requestQueueSize === 0) {
-//           NProgress.start()
-//         }
-//         requestStore.incrementRequestQueueSize()
-//       }
-//     }
-//     return config
-//   },
-//   (error) => {
-//     useLoadingStore.getState().setIsLoading(false)
-//     return Promise.reject(error)
-//   },
-// )
-
-// // Consolidated response interceptor
-// axiosInstance.interceptors.response.use(
-//   (response) => {
-//     useLoadingStore.getState().setIsLoading(false)
-//     if (!response.config?.doNotShowLoading) setProgressBarDone()
-//     return response
-//   },
-//   async (error) => {
-//     useLoadingStore.getState().setIsLoading(false)
-//     if (!error.config?.doNotShowLoading) setProgressBarDone()
-//     return Promise.reject(error)
-//   },
-// )
-
-// async function setProgressBarDone() {
-//   useRequestStore.setState({
-//     requestQueueSize: useRequestStore.getState().requestQueueSize - 1,
-//   })
-//   if (useRequestStore.getState().requestQueueSize > 0) {
-//     NProgress.inc()
-//   } else {
-//     NProgress.done()
-//   }
-// }
-
-// interface CustomAxiosRequestConfig extends AxiosRequestConfig {
-//   doNotShowLoading?: boolean
-// }
-
-// export default axiosInstance
-
 import axios, {
+  AxiosError,
+  AxiosHeaders,
   AxiosInstance,
-  AxiosRequestConfig,
-  AxiosResponse,
   InternalAxiosRequestConfig,
 } from 'axios'
 import NProgress from 'nprogress'
-import moment from 'moment'
 
-import { useCurrentUrlStore, useRequestStore } from '@/stores'
-import { useAuthStore } from '@/stores'
-import { useUserStore } from '@/stores'
-import { IApiResponse, IRefreshTokenResponse } from '@/types'
-import { baseURL, authURL, ROUTE } from '@/constants'
-import { useLoadingStore } from '@/stores'
-import { showErrorToast } from './toast'
-import { isValidRedirectUrl } from './current-url-manager'
-import { Capacitor } from '@capacitor/core'
-import { unregisterDeviceToken } from '@/api/notification'
-import { getNativeFcmToken } from './getNativeFcmToken'
-import { tokenRegistrationQueue } from '@/services/token-registration-queue'
+import { useAuthStore } from '@/stores/auth.store'
+import { useLoadingStore } from '@/stores/loading.store'
+import { useRequestStore } from '@/stores/request.store'
+import { baseURL } from '@/constants'
+import { isAccessTokenExpired, refreshSession } from './auth-refresh'
+import { recordServerTime } from './server-clock'
 
 NProgress.configure({ showSpinner: false, trickleSpeed: 200 })
 
-let isRefreshing = false
-let failedQueue: {
-  resolve: (token: string) => void
-  reject: (error: unknown) => void
-}[] = []
+// Lỗi trả cho request khi không gia hạn được phiên trước lúc gửi
+export class SessionRefreshError extends Error {
+  reason: 'invalid' | 'transient'
+  cause?: unknown
 
-const processQueue = (error: unknown, token: string | null = null) => {
-  failedQueue.forEach((prom) => {
-    if (token) {
-      prom.resolve(token)
-    } else {
-      prom.reject(error)
-    }
-  })
-  failedQueue = []
+  constructor(reason: 'invalid' | 'transient', cause?: unknown) {
+    super(`Session refresh failed: ${reason}`)
+    this.name = 'SessionRefreshError'
+    this.reason = reason
+    this.cause = cause
+  }
 }
 
-const isTokenExpired = (expiryTime: string): boolean => {
-  const currentDate = moment()
-  const expireDate = moment(expiryTime)
-  return currentDate.isAfter(expireDate)
+interface CustomAxiosRequestConfig extends InternalAxiosRequestConfig {
+  doNotShowLoading?: boolean
+  // Đã tăng bộ đếm loading cho request này
+  _counted?: boolean
+  // Đã gửi lại một lần sau 401
+  _retry?: boolean
 }
+
+// Endpoint auth công khai: 401 ở đây là lỗi nghiệp vụ, không gia hạn phiên
+const PUBLIC_AUTH_URL = /^\/auth\/(login|register|refresh|forgot-password)(\/|\?|$)/
 
 const axiosInstance: AxiosInstance = axios.create({
   baseURL,
@@ -259,161 +45,113 @@ const axiosInstance: AxiosInstance = axios.create({
   withCredentials: true,
 })
 
-// Refresh token luôn phát hành/gia hạn bởi shared-user (identity service) —
-// đúng ra dù request gốc gãy ở trend hay shared-user thì cũng phải refresh ở
-// đây, vì trend không còn giữ route /auth/refresh (đã chuyển hẳn sang
-// shared-user, xem progress/trend-api.md giai đoạn 1 - mốc xuất phát).
-async function authRequestInterceptor(config: InternalAxiosRequestConfig) {
-  const authStore = useAuthStore.getState()
-  const { setCurrentUrl, shouldUpdateUrl } = useCurrentUrlStore.getState()
-  const {
-    token,
-    expireTime,
-    refreshToken,
-    setExpireTime,
-    setToken,
-    setLogout,
-    setRefreshToken,
-    setExpireTimeRefreshToken,
-    setIsRefreshing,
-  } = authStore
-
-  // Only attempt refresh when we actually have a token
-  if (token && expireTime && isTokenExpired(expireTime) && !isRefreshing) {
-    isRefreshing = true
-    setIsRefreshing(true)
-    try {
-      const response: AxiosResponse<IApiResponse<IRefreshTokenResponse>> =
-        await axios.post(`${authURL}/auth/refresh`, {
-          refreshToken,
-          accessToken: token,
-        })
-
-        const newToken = response.data.result.accessToken
-        setToken(newToken)
-        setRefreshToken(response.data.result.refreshToken)
-        setExpireTime(response.data.result.expireTime)
-        setExpireTimeRefreshToken(response.data.result.expireTimeRefreshToken)
-
-        // ✅ Process queue trước để unblock API calls
-        processQueue(null, newToken)
-
-        // ✅ Check FCM token ASYNC (không block refresh token flow)
-        if (Capacitor.isNativePlatform()) {
-          // Chỉ check trên native platform
-          getNativeFcmToken()
-            .then(async (newFcmToken) => {
-              const savedFcmToken = useUserStore.getState().getDeviceToken()
-              
-              if (newFcmToken && newFcmToken !== savedFcmToken && savedFcmToken) {
-                // Token FCM đã thay đổi → Unregister cũ, register mới
-                try {
-                  await unregisterDeviceToken(savedFcmToken)
-                  
-                  const userInfo = useUserStore.getState().getUserInfo()
-                  await tokenRegistrationQueue.enqueue({
-                    token: newFcmToken,
-                    platform: Capacitor.getPlatform(),
-                    userAgent: navigator.userAgent,
-                    userId: userInfo?.slug,
-                  })
-                  
-                  useUserStore.getState().setDeviceToken(newFcmToken)
-                  localStorage.setItem('fcm_token_registered_at', Date.now().toString())
-                } catch {
-                  // Ignore FCM token errors
-                }
-              }
-            })
-            .catch(() => {
-              // Ignore FCM token errors, không ảnh hưởng auth flow
-            })
-        }
-      } catch (error) {
-        processQueue(error, null)
-        setLogout()
-        showErrorToast(1017)
-        const currentUrl = window.location.pathname
-        if (
-          currentUrl !== ROUTE.LOGIN &&
-          isValidRedirectUrl(currentUrl) &&
-          shouldUpdateUrl(currentUrl)
-        ) {
-          setCurrentUrl(currentUrl)
-        }
-      } finally {
-        isRefreshing = false
-        setIsRefreshing(false)
-      }
-    } else if (isRefreshing) {
-      return new Promise<InternalAxiosRequestConfig>((resolve, reject) => {
-        failedQueue.push({
-          resolve: (currentToken: string) => {
-            config.headers['Authorization'] = `Bearer ${currentToken}`
-            resolve(config)
-          },
-          reject: (error: unknown) => {
-            reject(error)
-          },
-        })
-      })
-    }
-
-  if (token) {
-    config.headers['Authorization'] = `Bearer ${token}`
-    if (!(config as CustomAxiosRequestConfig).doNotShowLoading) {
-      useLoadingStore.getState().setIsLoading(true)
-      const requestStore = useRequestStore.getState()
-      if (requestStore.requestQueueSize === 0) {
-        NProgress.start()
-      }
-      requestStore.incrementRequestQueueSize()
-    }
-  }
-  return config
-}
-
-function authRequestErrorHandler(error: unknown) {
-  useLoadingStore.getState().setIsLoading(false)
-  return Promise.reject(error)
-}
-
-function authResponseInterceptor(response: AxiosResponse) {
-  useLoadingStore.getState().setIsLoading(false)
-  if (!response.config?.doNotShowLoading) setProgressBarDone()
-  return response
-}
-
-async function authResponseErrorHandler(error: unknown) {
-  useLoadingStore.getState().setIsLoading(false)
-  const axiosError = error as { config?: CustomAxiosRequestConfig }
-  if (!axiosError.config?.doNotShowLoading) setProgressBarDone()
-  return Promise.reject(error)
-}
-
-// Gắn cùng bộ interceptor (token, refresh, loading bar) cho mọi axios
-// instance trong app — dùng chung 1 trạng thái isRefreshing/failedQueue để
-// 2 client (trend + shared-user) không đua nhau refresh cùng lúc.
+// Gắn cùng bộ interceptor (token, gia hạn phiên, loading bar, giờ server) cho
+// mọi axios instance trong app: client trend (dưới đây) và client shared-user
+// (http-auth.ts). refreshSession() là single-flight dùng chung nên 2 client
+// không đua nhau refresh. Gửi lại sau 401 đi qua đúng instance đã gửi.
 export function attachAuthInterceptors(instance: AxiosInstance) {
-  instance.interceptors.request.use(authRequestInterceptor, authRequestErrorHandler)
-  instance.interceptors.response.use(authResponseInterceptor, authResponseErrorHandler)
+  // Có token thì gắn token (gia hạn trước nếu hết hạn); không có thì gửi như khách
+  instance.interceptors.request.use(
+    async (config: InternalAxiosRequestConfig) => {
+      const customConfig = config as CustomAxiosRequestConfig
+
+      if (useAuthStore.getState().token && isAccessTokenExpired()) {
+        const result = await refreshSession()
+        // still-valid: token hiện tại vẫn dùng được, gửi tiếp
+        if (result.status !== 'refreshed' && result.status !== 'still-valid') {
+          return Promise.reject(
+            new SessionRefreshError(
+              result.status,
+              result.status === 'transient' ? result.error : undefined,
+            ),
+          )
+        }
+      }
+
+      // Đọc lại token sau khi có thể đã gia hạn
+      const token = useAuthStore.getState().token
+      if (token) {
+        config.headers['Authorization'] = `Bearer ${token}`
+        if (!customConfig.doNotShowLoading && !customConfig._counted) {
+          useLoadingStore.getState().setIsLoading(true)
+          const requestStore = useRequestStore.getState()
+          if (requestStore.requestQueueSize === 0) {
+            NProgress.start()
+          }
+          requestStore.incrementRequestQueueSize()
+          customConfig._counted = true
+        }
+      }
+      return config
+    },
+    (error) => {
+      useLoadingStore.getState().setIsLoading(false)
+      return Promise.reject(error)
+    },
+  )
+
+  instance.interceptors.response.use(
+    (response) => {
+      recordServerTime(response.data?.timestamp)
+      useLoadingStore.getState().setIsLoading(false)
+      finishLoading(response.config as CustomAxiosRequestConfig)
+      return response
+    },
+    async (error) => {
+      const response = (error as AxiosError | undefined)?.response
+      if (response) {
+        recordServerTime((response.data as { timestamp?: unknown })?.timestamp)
+      }
+      const config = (error as AxiosError | undefined)?.config as
+        | CustomAxiosRequestConfig
+        | undefined
+      useLoadingStore.getState().setIsLoading(false)
+      finishLoading(config)
+
+      const sentAuth = getSentAuth(config)
+      if (
+        !config ||
+        response?.status !== 401 ||
+        config._retry ||
+        !sentAuth ||
+        PUBLIC_AUTH_URL.test(config.url ?? '')
+      ) {
+        return Promise.reject(error)
+      }
+      config._retry = true
+
+      // Token đã được đổi trong lúc chờ → gửi lại luôn bằng token mới
+      const currentToken = useAuthStore.getState().token
+      if (!currentToken) return Promise.reject(error)
+      if (`Bearer ${currentToken}` !== sentAuth) return instance(config)
+
+      const result = await refreshSession()
+      if (result.status === 'refreshed') return instance(config)
+      // still-valid: token bị từ chối vì lý do khác, gửi lại sẽ lặp → trả lỗi gốc
+      return Promise.reject(error)
+    },
+  )
 }
 
 attachAuthInterceptors(axiosInstance)
 
-async function setProgressBarDone() {
-  useRequestStore.setState({
-    requestQueueSize: useRequestStore.getState().requestQueueSize - 1,
-  })
+// Đọc header Authorization đã gửi (AxiosHeaders hoặc object thường)
+function getSentAuth(config?: InternalAxiosRequestConfig): string | undefined {
+  if (!config?.headers) return undefined
+  const value = AxiosHeaders.from(config.headers).get('Authorization')
+  return typeof value === 'string' ? value : undefined
+}
+
+// Chỉ giảm bộ đếm khi request này đã được đếm
+function finishLoading(config?: CustomAxiosRequestConfig) {
+  if (!config?._counted) return
+  config._counted = false
+  useRequestStore.getState().decrementRequestQueueSize()
   if (useRequestStore.getState().requestQueueSize > 0) {
     NProgress.inc()
   } else {
     NProgress.done()
   }
-}
-
-interface CustomAxiosRequestConfig extends AxiosRequestConfig {
-  doNotShowLoading?: boolean
 }
 
 export default axiosInstance

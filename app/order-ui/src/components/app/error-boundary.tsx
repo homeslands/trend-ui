@@ -23,20 +23,15 @@ export class ErrorBoundary extends Component<Props, State> {
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     // eslint-disable-next-line no-console
     console.error('❌ Uncaught error:', error, errorInfo)
-    
-    // Try to clear corrupted storage
-    try {
-      localStorage.removeItem('auth-storage')
-      localStorage.removeItem('user-info')
-    } catch {
-      // Ignore
-    }
   }
 
   private handleReload = () => {
-    // Clear storage and reload
+    // Xoá dữ liệu cục bộ nhưng giữ phiên đăng nhập
     try {
-      localStorage.clear()
+      const keep = ['auth-storage', 'user-info', 'server-clock-offset']
+      Object.keys(localStorage)
+        .filter((key) => !keep.includes(key))
+        .forEach((key) => localStorage.removeItem(key))
     } catch {
       // Ignore
     }
