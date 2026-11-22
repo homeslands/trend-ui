@@ -1,5 +1,8 @@
 import toast from 'react-hot-toast'
 import i18next from 'i18next'
+import moment from 'moment'
+
+import { extractMenuDates } from './menu-sync'
 
 // Map error codes from JSON to corresponding toast messages
 const errorCodes: { [key: number]: string } = {
@@ -260,6 +263,18 @@ const errorCodes: { [key: number]: string } = {
   115009: 'toast.duplicateProductName',
   117004: 'toast.createMenuFailed',
   117005: 'toast.updateMenuFailed',
+  117007: 'toast.menuDateExist',
+  117008: 'toast.targetMenuExist',
+  117009: 'toast.duplicateTargetDate',
+  117010: 'toast.targetDateInPast',
+  117011: 'toast.sourceAndTargetMenuSame',
+  117012: 'toast.menuNotSameBranch',
+  117013: 'toast.cloneMenuFailed',
+  117014: 'toast.copyMenuItemsFailed',
+  117015: 'toast.invalidTargetDates',
+  117016: 'toast.invalidSourceMenuSlug',
+  117017: 'toast.invalidCloneMenuOption',
+  117018: 'toast.restoreMenuFailed',
   123004: 'toast.onlyBankTransferCanExport',
   125010: 'toast.errorWhenUpdateStatusTableInScheduler',
   139001: 'toast.roleCreateFailed',
@@ -417,6 +432,13 @@ export function extractBlockedUntilDate(serverMessage?: string): string | undefi
   return serverMessage?.match(BLOCKED_UNTIL_PATTERN)?.[1]
 }
 
+/** Mã lỗi menu mà BE kèm danh sách ngày (YYYY-MM-DD) trong message. */
+const MENU_DATES_MESSAGE_KEYS: { [key: number]: string } = {
+  117007: 'toast.menuDateExistWithDates',
+  117008: 'toast.targetMenuExistWithDates',
+  117010: 'toast.targetDateInPastWithDates',
+}
+
 /**
  * Câu lỗi cần dữ liệu nằm trong message của BE thay vì một chuỗi dịch cố định.
  * 160301 kèm mốc hết khoá — bỏ mốc đó đi thì khách không biết bao giờ đăng ký lại được,
@@ -426,6 +448,13 @@ export function getDynamicErrorMessage(
   code: number,
   serverMessage?: string,
 ): string | undefined {
+  const menuDatesKey = MENU_DATES_MESSAGE_KEYS[code]
+  if (menuDatesKey) {
+    const dates = extractMenuDates(serverMessage).map((d) => moment(d).format('DD/MM'))
+    return dates.length
+      ? i18next.t(menuDatesKey, { ns: 'toast', dates: dates.join(', ') })
+      : undefined
+  }
   if (code !== REGISTER_BLOCKED_AFTER_DELETION) return undefined
   const until = extractBlockedUntilDate(serverMessage)
   return until

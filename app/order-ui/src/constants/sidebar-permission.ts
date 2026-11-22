@@ -30,3 +30,6 @@ export enum Permission {
   CARD_MANAGEMENT = 'CARD_MANAGEMENT',
   CAMPAIGN_MANAGEMENT = 'CAMPAIGN',
 }
+
+/** Quyền con xem "Menu hôm nay" (không thuộc enum Permission của sidebar) */
+export const TODAY_MENU_AUTHORITY = 'VIEW_TODAY_MENU'

@@ -11,6 +11,8 @@ import {
   IAllMenuRequest,
   IPaginationResponse,
   ISpecificMenuRequest,
+  ICloneMenuRequest,
+  ICopyMenuItemsRequest,
 } from '@/types'
 
 export async function getAllMenus(
@@ -111,6 +113,30 @@ export async function deleteMenuItem(
 ): Promise<IApiResponse<IMenuItem>> {
   const response = await http.delete<IApiResponse<IMenuItem>>(
     `/menu-item/${slug}`,
+  )
+  return response.data
+}
+
+export async function cloneMenu({
+  slug,
+  dates,
+  isTemplate,
+  overwrite,
+}: ICloneMenuRequest): Promise<IApiResponse<IMenu[]>> {
+  const response = await http.post<IApiResponse<IMenu[]>>(
+    `/menu/${slug}/clone`,
+    { dates, isTemplate, overwrite },
+  )
+  return response.data
+}
+
+export async function copyMenuItems({
+  slug,
+  sourceMenuSlug,
+}: ICopyMenuItemsRequest): Promise<IApiResponse<IMenu>> {
+  const response = await http.post<IApiResponse<IMenu>>(
+    `/menu/${slug}/copy-items`,
+    { sourceMenuSlug },
   )
   return response.data
 }

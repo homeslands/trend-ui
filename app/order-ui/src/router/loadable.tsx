@@ -184,6 +184,12 @@ export const MenuManagementPage = React.lazy(() =>
   })),
 )
 
+export const TodayMenuPage = React.lazy(() =>
+  import('@/app/system/today-menu').then((module) => ({
+    default: module.TodayMenuPage,
+  })),
+)
+
 export const MenuDetailManagementPage = React.lazy(() =>
   import('@/app/system/menu-detail-management').then((module) => ({
     default: module.MenuDetailManagementPage,

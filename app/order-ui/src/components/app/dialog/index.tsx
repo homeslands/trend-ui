@@ -29,10 +29,8 @@ export { default as UpdateSizeDialog } from './update-size-dialog'
 export { default as DeleteSizeDialog } from './delete-size-dialog'
 
 export { default as CreateProductDialog } from './create-product-dialog'
-export { default as UpdateProductDialog } from './update-product-dialog'
+export { default as EditProductDialog } from './edit-product-dialog'
 export { default as DeleteProductDialog } from './delete-product-dialog'
-export { default as UploadProductImageDialog } from './upload-product-image-dialog'
-export { default as UploadMultipleProductImagesDialog } from './upload-multiple-product-images-dialog'
 
 export { default as ExportAllProductsTemplateDialog } from './export-all-products-template-dialog'
 export { default as ExportProductImportTemplateDialog } from './export-product-import-template-dialog'
@@ -99,8 +97,7 @@ export { default as ConfirmUpdateVoucherGroupDialog } from './confirm-update-vou
 export { default as ConfirmCreateMultipleVoucherDialog } from './confirm-create-multiple-voucher-dialog'
 export { default as UpdateVoucherGroupApplyTimeDialog } from './update-voucher-group-apply-time-dialog'
 export { default as AddMenuItemDialog } from './add-product-to-menu-dialog'
-export { default as AddMultipleItemsDialog } from './add-multiple-products-to-menu-dialog'
-export { default as UpdateMenuItemDialog } from './update-menu-item-dialog'
+export { default as AddMenuItemsDialog } from './add-menu-items-dialog'
 export { default as DeleteMenuItemDialog } from './delete-menu-item-dialog'
 
 export { default as CreateOrderTrackingByStaffDialog } from './create-order-tracking-by-staff-dialog'
@@ -223,3 +220,11 @@ export { default as VoucherQrScannerDialog } from './voucher-qr-scanner-dialog'
 export { default as VoucherHardwareScannerDialog } from './voucher-hardware-scanner-dialog'
 export { default as PointQrScannerDialog } from './point-qr-scanner-dialog'
 export type { ScanRejection } from './voucher-qr-scanner-dialog'
+export { default as ApplyMenuItemsDialog } from './apply-menu-items-dialog'
+export { default as BulkDeleteMenuItemsDialog } from './bulk-delete-menu-items-dialog'
+export type {
+  IBulkDeleteMenuItem,
+  IBulkDeleteMenuItemsResult,
+} from './bulk-delete-menu-items-dialog'
+export { default as ProductMenusDialog } from './product-menus-dialog'
+export type { ProductMenusMode } from './product-menus-dialog'

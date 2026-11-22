@@ -32,10 +32,23 @@ export interface ICreateMenuRequest {
 
 export interface IAllMenuRequest {
   page: number | 1
-  pageSize: number | 10
+  pageSize?: number | 10
+  size?: number // backend reads `size` for paging
   order: 'ASC' | 'DESC'
   branch?: string
   isTemplate?: boolean
+}
+
+export interface ICloneMenuRequest {
+  slug: string
+  dates: string[]
+  isTemplate?: boolean
+  overwrite?: boolean
+}
+
+export interface ICopyMenuItemsRequest {
+  slug: string
+  sourceMenuSlug: string
 }
 
 export interface ISpecificMenuRequest {

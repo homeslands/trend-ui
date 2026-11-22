@@ -499,6 +499,21 @@
     "voucherAlreadyApplied": "Voucher này đã được áp dụng cho đơn hàng",
     "revealedOnCustomerDisplay": "Đã hiện đầy đủ thông tin khách trên màn hình phụ trong {{seconds}} giây",
     "registerBlockedAfterDeletion": "Số điện thoại này đang bị khoá đăng ký do tài khoản trước đó đã bị xoá. Vui lòng thử lại sau 30 ngày kể từ ngày xoá.",
-    "registerBlockedAfterDeletionUntil": "Số điện thoại này đang bị khoá đăng ký do tài khoản trước đó đã bị xoá. Bạn có thể đăng ký lại sau {{date}}."
+    "registerBlockedAfterDeletionUntil": "Số điện thoại này đang bị khoá đăng ký do tài khoản trước đó đã bị xoá. Bạn có thể đăng ký lại sau {{date}}.",
+    "menuDateExist": "Ngày này đã có thực đơn",
+    "menuDateExistWithDates": "Ngày {{dates}} đã có thực đơn",
+    "targetMenuExist": "Ngày được chọn đã có thực đơn",
+    "targetMenuExistWithDates": "Ngày {{dates}} đã có thực đơn",
+    "duplicateTargetDate": "Các ngày được chọn bị trùng",
+    "targetDateInPast": "Không thể nhân bản vào ngày đã qua",
+    "targetDateInPastWithDates": "Không thể nhân bản vào ngày đã qua: {{dates}}",
+    "sourceAndTargetMenuSame": "Thực đơn nguồn và thực đơn đích phải khác nhau",
+    "menuNotSameBranch": "Hai thực đơn phải cùng chi nhánh",
+    "cloneMenuFailed": "Nhân bản thực đơn thất bại",
+    "copyMenuItemsFailed": "Sao chép món thất bại",
+    "invalidTargetDates": "Danh sách ngày không hợp lệ",
+    "invalidSourceMenuSlug": "Chưa chọn menu nguồn",
+    "invalidCloneMenuOption": "Tuỳ chọn nhân bản không hợp lệ",
+    "restoreMenuFailed": "Khôi phục thực đơn thất bại"
   }
 }

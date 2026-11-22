@@ -25,6 +25,7 @@ export const ROUTE = {
   STAFF_BRANCH_DETAIL: '/system/branch-and-system-management/branch/:slug',
   STAFF_PROFILE: '/system/profile',
   STAFF_MENU: '/system/menu',
+  STAFF_TODAY_MENU: '/system/today-menu',
   STAFF_CUSTOMER_DISPLAY: '/system/customer-display',
   STAFF_CHECKOUT_ORDER: '/checkout-order',
   STAFF_ORDER_PAYMENT: '/system/payment',

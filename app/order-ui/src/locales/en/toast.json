@@ -499,6 +499,21 @@
     "atLeastOneProductMustBeAppliedToVoucher": "The cart must contain at least one product eligible for this voucher.",
     "revealedOnCustomerDisplay": "Customer display is showing full details for {{seconds}} seconds",
     "registerBlockedAfterDeletion": "This phone number is blocked from registering because its previous account was deleted. Please try again 30 days after the deletion.",
-    "registerBlockedAfterDeletionUntil": "This phone number is blocked from registering because its previous account was deleted. You can register again after {{date}}."
+    "registerBlockedAfterDeletionUntil": "This phone number is blocked from registering because its previous account was deleted. You can register again after {{date}}.",
+    "menuDateExist": "This date already has a menu",
+    "menuDateExistWithDates": "{{dates}} already has a menu",
+    "targetMenuExist": "Selected date already has a menu",
+    "targetMenuExistWithDates": "{{dates}} already has a menu",
+    "duplicateTargetDate": "Selected dates are duplicated",
+    "targetDateInPast": "Cannot clone to a past date",
+    "targetDateInPastWithDates": "Cannot clone to past dates: {{dates}}",
+    "sourceAndTargetMenuSame": "Source and target menu must be different",
+    "menuNotSameBranch": "Both menus must belong to the same branch",
+    "cloneMenuFailed": "Failed to clone menu",
+    "copyMenuItemsFailed": "Failed to copy menu items",
+    "invalidTargetDates": "Invalid target dates",
+    "invalidSourceMenuSlug": "Source menu is required",
+    "invalidCloneMenuOption": "Invalid clone option",
+    "restoreMenuFailed": "Failed to restore menu"
   }
 }

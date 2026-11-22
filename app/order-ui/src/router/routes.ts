@@ -13,11 +13,12 @@ import {
   Users,
   TicketCheck,
   CoinsIcon,
+  CalendarCheck,
 } from 'lucide-react'
 
 import type { ISidebarRoute } from '@/types'
 import { ROUTE } from '@/constants'
-import { Permission } from '@/constants/sidebar-permission'
+import { Permission, TODAY_MENU_AUTHORITY } from '@/constants/sidebar-permission'
 
 export const sidebarRoutes: ISidebarRoute[] = [
   {
@@ -31,6 +32,13 @@ export const sidebarRoutes: ISidebarRoute[] = [
     path: ROUTE.STAFF_MENU,
     icon: LayoutGrid,
     permission: Permission.STAFF_MENU,
+  },
+  {
+    title: 'sidebar.todayMenu',
+    path: ROUTE.STAFF_TODAY_MENU,
+    icon: CalendarCheck,
+    permission: Permission.STAFF_MENU,
+    authority: TODAY_MENU_AUTHORITY,
   },
   {
     title: 'sidebar.giftCardMenu',

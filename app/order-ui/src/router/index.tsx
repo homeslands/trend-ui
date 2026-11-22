@@ -21,6 +21,7 @@ import {
   OrderPaymentPage,
   BankConfigPage,
   MenuDetailManagementPage,
+  TodayMenuPage,
   DeliveryManagementPage,
   OrderManagementPage,
   OrderDetailPage,
@@ -560,6 +561,24 @@ export const router = createBrowserRouter([
                 element={
                   <SuspenseElement component={MenuDetailManagementPage} />
                 }
+              />
+            ),
+          },
+        ],
+      },
+      {
+        path: ROUTE.STAFF_TODAY_MENU,
+        element: (
+          <Suspense fallback={<SkeletonCart />}>
+            <SuspenseElement component={SystemLayout} />
+          </Suspense>
+        ),
+        children: [
+          {
+            index: true,
+            element: (
+              <ProtectedElement
+                element={<SuspenseElement component={TodayMenuPage} />}
               />
             ),
           },

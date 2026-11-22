@@ -14,9 +14,13 @@ import {
 } from "@/components/ui"
 import { CreateProductDialog, ExportAllProductsTemplateDialog, ExportProductImportTemplateDialog, ImportProductByTemplateDialog } from "../dialog"
 import { FileDown, FileUp } from "lucide-react"
+import { useUserStore } from "@/stores"
+import { canCreateProduct } from "@/utils/create-product-wizard"
 
 export default function PrinterToolDropdown() {
     const { t } = useTranslation('chef-area')
+    const { userInfo } = useUserStore()
+    const canCreate = canCreateProduct(userInfo?.role?.name)
     const [createDialogOpen, setCreateDialogOpen] = useState(false)
     const [importDialogOpen, setImportDialogOpen] = useState(false)
     const [exportAllDialogOpen, setExportAllDialogOpen] = useState(false)
@@ -35,12 +39,14 @@ export default function PrinterToolDropdown() {
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuGroup>
-                    <DropdownMenuItem onSelect={() => setCreateDialogOpen(true)}>
-                        <div className="flex items-center gap-1">
-                            <PlusCircledIcon className="icon" />
-                            {t('printer.create')}
-                        </div>
-                    </DropdownMenuItem>
+                    {canCreate && (
+                        <DropdownMenuItem onSelect={() => setCreateDialogOpen(true)}>
+                            <div className="flex items-center gap-1">
+                                <PlusCircledIcon className="icon" />
+                                {t('printer.create')}
+                            </div>
+                        </DropdownMenuItem>
+                    )}
                     <DropdownMenuItem onSelect={() => setImportDialogOpen(true)}>
                         <div className="flex items-center gap-1">
                             <FileUp className="icon" />
@@ -62,10 +68,12 @@ export default function PrinterToolDropdown() {
                 </DropdownMenuGroup>
             </DropdownMenuContent>
 
-            <CreateProductDialog
-                isOpen={createDialogOpen}
-                onOpenChange={setCreateDialogOpen}
-            />
+            {canCreate && (
+                <CreateProductDialog
+                    isOpen={createDialogOpen}
+                    onOpenChange={setCreateDialogOpen}
+                />
+            )}
             <ImportProductByTemplateDialog
                 isOpen={importDialogOpen}
                 onOpenChange={setImportDialogOpen}
