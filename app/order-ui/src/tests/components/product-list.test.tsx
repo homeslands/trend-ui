@@ -63,18 +63,18 @@ vi.mock('@/components/app/dropdown', () => ({
   ProductToolDropdown: () => <button type="button">excel-tools</button>,
 }))
 
-// Trang con khác của tabscontent: chỉ cần biết đã đổi nội dung
-vi.mock('@/app/system/products', async () => ({
-  CatalogTab: () => <div>catalog-tab-content</div>,
-  SizeTab: () => <div>size-tab-content</div>,
-  ProductTab: (await import('@/app/system/products/product-tab')).default,
+// Trang con khác của tabscontent: chỉ cần biết đã đổi nội dung.
+// Mock file lá bằng factory đồng bộ, KHÔNG mock barrel + `await import` trong factory:
+// chuỗi import của product-tab có thể vòng về chính barrel đang mock (vd. trên main:
+// dialog → form → voucher columns → sheet → tabscontent → products) → vitest treo khi nạp file.
+vi.mock('@/app/system/products/catalog-tab', () => ({
+  default: () => <div>catalog-tab-content</div>,
 }))
-
-vi.mock('@/components/app/tabscontent', async () => ({
+vi.mock('@/app/system/products/size-tab', () => ({
+  default: () => <div>size-tab-content</div>,
+}))
+vi.mock('@/components/app/tabscontent/system-menu-management.tabscontent', () => ({
   SystemMenuAndProductManagementTabsContent: () => <div>menu-tab-content</div>,
-  SystemProductManagementTabsContent: (
-    await import('@/components/app/tabscontent/system-product-management.tabscontent')
-  ).SystemProductManagementTabsContent,
 }))
 
 import ProductTab from '@/app/system/products/product-tab'
