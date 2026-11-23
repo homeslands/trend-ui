@@ -2,7 +2,7 @@ import { KeyboardEvent, ReactNode, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { Check, Plus, Search, X } from 'lucide-react'
+import { Check, CheckCheck, Plus, Search, X } from 'lucide-react'
 
 import {
   Button,
@@ -171,6 +171,29 @@ export default function AddMenuItemsDialog({
     )
   }
 
+  // "Chọn tất cả" theo danh sách đang hiện (từ khoá + danh mục); món đã chọn giữ chỗ cũ
+  const allVisibleSelected =
+    visibleProducts.length > 0 &&
+    visibleProducts.every((p) => selectedSlugs.has(p.slug))
+
+  const toggleAllVisible = () => {
+    if (isStale) return
+    if (allVisibleSelected) {
+      const visible = new Set(visibleProducts.map((p) => p.slug))
+      setSelected((prev) => prev.filter((s) => !visible.has(s.product.slug)))
+      return
+    }
+    setSelected((prev) => {
+      const have = new Set(prev.map((s) => s.product.slug))
+      return [
+        ...prev,
+        ...visibleProducts
+          .filter((p) => !have.has(p.slug))
+          .map((p) => ({ product: p, stock: p.isLimit ? DEFAULT_STOCK : '' })),
+      ]
+    })
+  }
+
   const selectRow = (product: IProduct) => {
     if (isStale) return
     toggle(product)
@@ -298,6 +321,28 @@ export default function AddMenuItemsDialog({
                   </button>
                 ))}
               </div>
+
+              {visibleProducts.length > 0 && (
+                <div className="flex justify-end">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-8 gap-1.5"
+                    disabled={isStale}
+                    onClick={toggleAllVisible}
+                  >
+                    {allVisibleSelected ? (
+                      <X className="h-3.5 w-3.5" />
+                    ) : (
+                      <CheckCheck className="h-3.5 w-3.5" />
+                    )}
+                    {allVisibleSelected
+                      ? t('menu.addItemsDeselectAll', { count: visibleProducts.length })
+                      : t('menu.addItemsSelectAll', { count: visibleProducts.length })}
+                  </Button>
+                </div>
+              )}
 
               <div
                 role="listbox"

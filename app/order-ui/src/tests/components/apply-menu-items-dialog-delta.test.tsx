@@ -264,7 +264,10 @@ describe('ApplyMenuItemsDialog — "Chỉ phần vừa sửa"', () => {
     expect(t3.getByText('menu.deltaEffectStock Cold brew')).toBeInTheDocument()
     expect(t3.queryByText(/deltaEffectAdd/)).not.toBeInTheDocument()
 
-    expect(within(rowEl('t4')).getByText('menu.deltaSame')).toBeInTheDocument()
+    // nhiều thay đổi → nhãn chung "đã đúng như phần vừa sửa" (không nói "đã giống")
+    expect(
+      within(rowEl('t4')).getByText('menu.deltaAlreadyApplied'),
+    ).toBeInTheDocument()
     expect(rowBox('t4')).toBeDisabled()
 
     const today = within(rowEl('today'))
@@ -278,6 +281,55 @@ describe('ApplyMenuItemsDialog — "Chỉ phần vừa sửa"', () => {
     expect(
       today.getByText('menu.deltaSkippedStock Cold brew/45'),
     ).toBeInTheDocument()
+  })
+
+  it('one ticked change → the disabled label names it ("Không có X" / "Đã có X")', () => {
+    renderDialog()
+    // chỉ còn "bỏ Bánh flan": t4 vốn không có flan
+    fireEvent.click(within(changeBox('add:p-tra')).getByRole('checkbox'))
+    fireEvent.click(within(changeBox('stock:p-cold')).getByRole('checkbox'))
+    expect(
+      within(rowEl('t4')).getByText('menu.deltaAlreadyNoItem Bánh flan'),
+    ).toBeInTheDocument()
+    expect(rowBox('t4')).toBeDisabled()
+
+    // chỉ còn "thêm Trà vải": t3, t4, t6 đã có trà
+    fireEvent.click(within(changeBox('remove:p-flan')).getByRole('checkbox'))
+    fireEvent.click(within(changeBox('add:p-tra')).getByRole('checkbox'))
+    expect(
+      within(rowEl('t4')).getByText('menu.deltaAlreadyHasItem Trà vải'),
+    ).toBeInTheDocument()
+  })
+
+  it('targets blocked in delta mode but still different → hint that switches to copy-all', () => {
+    renderDialog()
+    const hint = screen.getByTestId('delta-copy-hint')
+    expect(hint).toHaveTextContent('menu.deltaCopyHint Mẫu Thứ 2')
+    fireEvent.click(
+      within(hint).getByRole('button', { name: 'menu.deltaCopyHintAction' }),
+    )
+    expect(copyCard()).toHaveAttribute('aria-checked', 'true')
+    // chép toàn bộ: t4 (đang khác) chọn được và được chọn sẵn
+    expect(rowBox('t4')).toBeEnabled()
+    expect(rowBox('t4')).toHaveAttribute('data-state', 'checked')
+    expect(screen.queryByTestId('delta-copy-hint')).not.toBeInTheDocument()
+  })
+
+  it('no hint when every blocked target is already identical to the source', () => {
+    targets.mockImplementation(() => {
+      const base = makeTargets()
+      return {
+        ...base,
+        templateRows: base.templateRows.map((r) =>
+          r.menu.slug === 't4'
+            ? { ...r, diff: { ...r.diff, isSame: true } }
+            : r,
+        ),
+      }
+    })
+    renderDialog()
+    expect(rowBox('t4')).toBeDisabled()
+    expect(screen.queryByTestId('delta-copy-hint')).not.toBeInTheDocument()
   })
 
   it('"select all templates / dated" pick only targets with an effect', () => {
@@ -590,7 +642,11 @@ describe('delta locale keys', () => {
     'deltaEffectAdd',
     'deltaEffectRemove',
     'deltaEffectStock',
-    'deltaSame',
+    'deltaAlreadyApplied',
+    'deltaAlreadyNoItem',
+    'deltaAlreadyHasItem',
+    'deltaCopyHint',
+    'deltaCopyHintAction',
     'deltaSkippedStock',
     'deltaSelectAllTemplates',
     'deltaSelectAllDated',
@@ -614,7 +670,12 @@ describe('delta locale keys', () => {
     expect(m.deltaModeDeltaTitle).toBe('Chỉ phần vừa sửa')
     expect(m.deltaModeCopyTitle).toBe('Chép toàn bộ danh sách món')
     expect(m.deltaNoChanges).toBe('Chưa có thay đổi trong lần sửa này')
-    expect(m.deltaSame).toBe('Đã giống — không cần đổi')
+    expect(m.deltaAlreadyApplied).toBe('Đã đúng như phần vừa sửa')
+    expect(m.deltaAlreadyNoItem).toBe('Không có {{name}}')
+    expect(m.deltaAlreadyHasItem).toBe('Đã có {{name}}')
+    expect(m.deltaCopyHint).toBe('Muốn các thực đơn này giống hệt “{{name}}”?')
+    expect(m.deltaCopyHintAction).toBe('Chọn “Chép toàn bộ danh sách món”')
+    expect(m.deltaSame).toBeUndefined()
     expect(m.deltaSkippedStock).toBe(
       'Bỏ qua tồn kho {{name}} (đang còn {{current}})',
     )

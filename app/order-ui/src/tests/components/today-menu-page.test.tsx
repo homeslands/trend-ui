@@ -17,8 +17,8 @@ vi.mock('@/stores', () => ({
   useUserStore: () => ({ userInfo: { branch: { slug: 'b1' } } }),
 }))
 
-vi.mock('@/components/app/skeleton', () => ({
-  ProductDetailSkeleton: () => <div data-testid="skeleton" />,
+vi.mock('@/app/system/menu-detail-management/components/menu-detail-skeleton', () => ({
+  MenuDetailSkeleton: () => <div data-testid="skeleton" />,
 }))
 
 vi.mock('@/app/system/menu-detail-management/menu-detail-view', () => ({

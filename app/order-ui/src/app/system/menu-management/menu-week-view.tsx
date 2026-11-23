@@ -6,9 +6,10 @@ import { useTranslation } from 'react-i18next'
 import { Button, Skeleton } from '@/components/ui'
 import { CreateMenuDialog } from '@/components/app/dialog'
 import type { CloneMenuInitialSelection } from '@/components/app/form'
-import { useBranchMenus, useMenuClock } from '@/hooks'
+import { useBranchMenus, useMenuClock, useUpcomingBranchMenus } from '@/hooks'
 import { ROUTE } from '@/constants'
 import { cn } from '@/lib/utils'
+import type { IMenu } from '@/types'
 import {
   buildUpcomingDays,
   buildWeekTemplates,
@@ -18,6 +19,7 @@ import {
 } from '@/utils'
 
 const UPCOMING_DAYS = 14
+const EMPTY_MENUS: IMenu[] = []
 
 interface MenuWeekViewProps {
   branchSlug?: string
@@ -49,12 +51,20 @@ function Dot({ state }: { state: UpcomingDayState }) {
 export function MenuWeekView({ branchSlug }: MenuWeekViewProps) {
   const { t } = useTranslation(['menu', 'common'])
   const navigate = useNavigate()
-  const { templates, datedMenus, isLoading, isError, refetch } =
-    useBranchMenus(branchSlug)
-
   // giờ server theo múi giờ VN, tự cập nhật khi trang để mở qua nửa đêm / qua 1:00.
   // BE tự tạo lúc 1:00 sáng cho chính ngày đó; qua giờ đó hôm nay chưa có → sẽ không tự tạo nữa
   const { today, autoCreatePassed } = useMenuClock()
+  // Mẫu: request nhỏ (7) → hiện trước. Ngày: chỉ tải từ hôm nay trở đi (không tải 100 thực đơn cũ)
+  const {
+    templates,
+    isTemplatesLoading,
+    isTemplatesError,
+    refetch: refetchTemplates,
+  } = useBranchMenus(branchSlug, { includeDated: false })
+  const upcoming = useUpcomingBranchMenus(branchSlug, today)
+  const datedMenus = upcoming.data ?? EMPTY_MENUS
+  const isDatedLoading = upcoming.isLoading
+  const isDatedError = upcoming.isError
   const slots = useMemo(() => buildWeekTemplates(templates), [templates])
   // useBranchMenus đã tách riêng thực đơn theo ngày (không lẫn mẫu)
   const days = useMemo(
@@ -80,21 +90,27 @@ export function MenuWeekView({ branchSlug }: MenuWeekViewProps) {
     t(`dayOfWeek.${dayIndex}`, { ns: 'common' })
   const dayShort = (dayIndex: number) => t(`menu.weekDayShort.${dayIndex}`)
 
-  if (!branchSlug || isLoading) return <MenuWeekSkeleton />
+  // Mẫu (7 thực đơn) về trước → hiện ngay; phần 14 ngày tới chờ thực đơn theo ngày (nặng hơn nhiều)
+  if (!branchSlug || isTemplatesLoading) return <MenuWeekSkeleton />
 
-  if (isError) {
-    return (
-      <div
-        role="alert"
-        className="flex flex-wrap gap-3 items-center p-4 text-sm rounded-md border border-destructive/40 bg-destructive/10 text-destructive"
+  const loadError = (
+    <div
+      role="alert"
+      className="flex flex-wrap gap-3 items-center p-4 text-sm rounded-md border border-destructive/40 bg-destructive/10 text-destructive"
+    >
+      <span>{t('menu.weekLoadError')}</span>
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={() => (isTemplatesError ? refetchTemplates() : upcoming.refetch())}
       >
-        <span>{t('menu.weekLoadError')}</span>
-        <Button size="sm" variant="outline" onClick={() => refetch()}>
-          {t('menu.weekRetry')}
-        </Button>
-      </div>
-    )
-  }
+        {t('menu.weekRetry')}
+      </Button>
+    </div>
+  )
+
+  // Không có mẫu thì không tính được trạng thái ngày → báo lỗi cả khối
+  if (isTemplatesError) return loadError
 
   const templateCard = (slot: WeekTemplateSlot) => {
     const name = dayName(slot.dayIndex)
@@ -304,7 +320,13 @@ export function MenuWeekView({ branchSlug }: MenuWeekViewProps) {
             </span>
           </div>
         </div>
-        <div className={GRID}>{days.map(dayCard)}</div>
+        {isDatedLoading ? (
+          <DaysSkeletonGrid testId="menu-week-days-skeleton" />
+        ) : isDatedError ? (
+          loadError
+        ) : (
+          <div className={GRID}>{days.map(dayCard)}</div>
+        )}
       </section>
 
       <CreateMenuDialog
@@ -317,6 +339,17 @@ export function MenuWeekView({ branchSlug }: MenuWeekViewProps) {
   )
 }
 
+// Lưới chờ của phần 14 ngày tới (dùng cả khi mẫu đã hiện mà thực đơn theo ngày chưa về)
+function DaysSkeletonGrid({ testId }: { testId?: string }) {
+  return (
+    <div data-testid={testId} aria-busy={testId ? 'true' : undefined} className={GRID}>
+      {Array.from({ length: UPCOMING_DAYS }, (_, i) => (
+        <Skeleton key={i} className="h-[92px]" />
+      ))}
+    </div>
+  )
+}
+
 function MenuWeekSkeleton() {
   return (
     <div
@@ -324,16 +357,18 @@ function MenuWeekSkeleton() {
       aria-busy="true"
       className="flex flex-col gap-4"
     >
-      {[7, 14].map((n) => (
-        <div key={n} className="flex flex-col gap-3 p-4 rounded-xl border">
-          <Skeleton className="w-48 h-5" />
-          <div className={GRID}>
-            {Array.from({ length: n }, (_, i) => (
-              <Skeleton key={i} className={n === 7 ? 'h-[78px]' : 'h-[92px]'} />
-            ))}
-          </div>
+      <div className="flex flex-col gap-3 p-4 rounded-xl border">
+        <Skeleton className="w-48 h-5" />
+        <div className={GRID}>
+          {Array.from({ length: 7 }, (_, i) => (
+            <Skeleton key={i} className="h-[78px]" />
+          ))}
         </div>
-      ))}
+      </div>
+      <div className="flex flex-col gap-3 p-4 rounded-xl border">
+        <Skeleton className="w-48 h-5" />
+        <DaysSkeletonGrid />
+      </div>
     </div>
   )
 }

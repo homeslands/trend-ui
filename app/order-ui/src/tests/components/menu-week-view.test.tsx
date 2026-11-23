@@ -41,13 +41,30 @@ type BranchMenusResult = {
   datedMenus: IMenu[]
   isLoading: boolean
   isError: boolean
+  isTemplatesLoading: boolean
+  isDatedLoading: boolean
+  isTemplatesError: boolean
+  isDatedError: boolean
   refetch: () => void
 }
-const { useBranchMenusMock } = vi.hoisted(() => ({
+const { useBranchMenusMock, useUpcomingMock } = vi.hoisted(() => ({
   useBranchMenusMock: vi.fn(),
+  useUpcomingMock: vi.fn(),
 }))
 vi.mock('@/hooks', async () => ({
-  useBranchMenus: (slug: string | undefined) => useBranchMenusMock(slug),
+  useBranchMenus: (slug: string | undefined, options?: unknown) =>
+    useBranchMenusMock(slug, options),
+  // Phần ngày lấy từ cùng kết quả giả (datedMenus / isDatedLoading / isDatedError)
+  useUpcomingBranchMenus: (slug: string | undefined, fromDate: string) => {
+    useUpcomingMock(slug, fromDate)
+    const r = useBranchMenusMock(slug, { includeDated: false })
+    return {
+      data: r.datedMenus,
+      isLoading: r.isDatedLoading,
+      isError: r.isDatedError,
+      refetch: r.refetch,
+    }
+  },
   // đồng hồ thật (giờ server, múi giờ VN) theo Date đã giả
   useMenuClock: (
     await vi.importActual<typeof import('@/hooks/use-menu-clock')>(
@@ -128,6 +145,10 @@ const result = (over: Partial<BranchMenusResult> = {}): BranchMenusResult => ({
   datedMenus,
   isLoading: false,
   isError: false,
+  isTemplatesLoading: false,
+  isDatedLoading: false,
+  isTemplatesError: false,
+  isDatedError: false,
   refetch: vi.fn(),
   ...over,
 })
@@ -145,6 +166,7 @@ describe('MenuWeekView', () => {
     vi.setSystemTime(new Date(2026, 10, 21, 10, 0, 0))
     navigate.mockReset()
     useBranchMenusMock.mockReset()
+    useUpcomingMock.mockReset()
     useBranchMenusMock.mockReturnValue(result())
   })
   afterEach(() => {
@@ -409,18 +431,63 @@ describe('MenuWeekView', () => {
       '2 món',
     )
     rerender(<MenuWeekView branchSlug="b2" />)
-    expect(useBranchMenusMock).toHaveBeenLastCalledWith('b2')
+    expect(useBranchMenusMock).toHaveBeenLastCalledWith('b2', { includeDated: false })
+    expect(useUpcomingMock).toHaveBeenLastCalledWith('b2', '2026-11-21')
     const cards = within(templatesRegion()).getAllByRole('button')
     expect(cards[0]).toHaveTextContent('5 món')
     expect(cards[1]).toHaveTextContent('Chưa có mẫu')
     expect(dayCard('21/11')).toHaveTextContent('Chưa có thực đơn')
   })
 
-  it('shows a skeleton while loading', () => {
-    useBranchMenusMock.mockReturnValue(result({ isLoading: true }))
+  it('loads only templates + upcoming dated menus (not the 100 latest)', () => {
+    render(<MenuWeekView branchSlug="b1" />)
+    expect(useBranchMenusMock).toHaveBeenCalledWith('b1', { includeDated: false })
+    // từ hôm nay (giờ server, VN)
+    expect(useUpcomingMock).toHaveBeenCalledWith('b1', '2026-11-21')
+  })
+
+  it('shows a skeleton while the templates are loading', () => {
+    useBranchMenusMock.mockReturnValue(
+      result({ isLoading: true, isTemplatesLoading: true, isDatedLoading: true }),
+    )
     render(<MenuWeekView branchSlug="b1" />)
     expect(screen.getByTestId('menu-week-skeleton')).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: '14 ngày tới' })).not.toBeInTheDocument()
+  })
+
+  it('shows the templates while the dated menus are still loading', () => {
+    useBranchMenusMock.mockReturnValue(
+      result({ isLoading: true, isDatedLoading: true, datedMenus: [] }),
+    )
+    render(<MenuWeekView branchSlug="b1" />)
+    expect(screen.queryByTestId('menu-week-skeleton')).not.toBeInTheDocument()
+    expect(within(templatesRegion()).getAllByRole('button')[0]).toHaveTextContent(
+      '2 món',
+    )
+    // Tiêu đề phần ngày hiện sẵn, lưới ngày là khung chờ — không hiện "Chưa tạo" giả
+    const days = daysRegion()
+    expect(within(days).getByTestId('menu-week-days-skeleton')).toHaveAttribute(
+      'aria-busy',
+      'true',
+    )
+    expect(within(days).queryAllByRole('button')).toHaveLength(0)
+    expect(screen.queryByText('Chưa có thực đơn')).not.toBeInTheDocument()
+  })
+
+  it('keeps the templates and shows a retry inside the days section when only dated menus fail', () => {
+    const refetch = vi.fn()
+    useBranchMenusMock.mockReturnValue(
+      result({ isError: true, isDatedError: true, datedMenus: [], refetch }),
+    )
+    render(<MenuWeekView branchSlug="b1" />)
+    expect(within(templatesRegion()).getAllByRole('button')[0]).toHaveTextContent(
+      '2 món',
+    )
+    const days = daysRegion()
+    expect(within(days).getByRole('alert')).toHaveTextContent(viMenu.menu.weekLoadError)
+    expect(screen.queryByText('Chưa có thực đơn')).not.toBeInTheDocument()
+    fireEvent.click(within(days).getByRole('button', { name: 'Thử lại' }))
+    expect(refetch).toHaveBeenCalledTimes(1)
   })
 
   it('shows a skeleton while no branch is selected yet', () => {
@@ -430,10 +497,16 @@ describe('MenuWeekView', () => {
     expect(screen.queryByText('Chưa có thực đơn')).not.toBeInTheDocument()
   })
 
-  it('shows an error line with retry when loading fails', () => {
+  it('shows an error line with retry when the templates fail to load', () => {
     const refetch = vi.fn()
     useBranchMenusMock.mockReturnValue(
-      result({ isError: true, templates: [], datedMenus: [], refetch }),
+      result({
+        isError: true,
+        isTemplatesError: true,
+        templates: [],
+        datedMenus: [],
+        refetch,
+      }),
     )
     render(<MenuWeekView branchSlug="b1" />)
     expect(screen.getByText(viMenu.menu.weekLoadError)).toBeInTheDocument()

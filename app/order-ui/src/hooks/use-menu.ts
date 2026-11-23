@@ -27,6 +27,7 @@ import {
   IMenu,
 } from '@/types'
 import { useQuery, useMutation, useInfiniteQuery } from '@tanstack/react-query'
+import { toDateKey } from '@/utils/menu-sync'
 
 // mảng rỗng ổn định: tránh tạo [] mới mỗi lần render khi query chưa có dữ liệu
 const EMPTY_MENUS: IMenu[] = []
@@ -40,7 +41,55 @@ export const useAllMenus = (q: IAllMenuRequest) => {
   })
 }
 
-export const useBranchMenus = (branchSlug: string | undefined) => {
+const UPCOMING_PAGE_SIZE = 20
+const UPCOMING_MAX_PAGES = 10
+
+/**
+ * Thực đơn theo ngày của chi nhánh từ `fromDate` (YYYY-MM-DD) trở đi.
+ * BE trả mới nhất trước và chưa lọc được theo ngày → tải từng trang 20, dừng khi trang
+ * đã chạm ngày đã qua / hết trang / quá 10 trang. Thường chỉ cần 1 request nhỏ
+ * thay vì tải 100 thực đơn (phần lớn là ngày cũ).
+ */
+export const fetchUpcomingDatedMenus = async (
+  branch: string,
+  fromDate: string,
+): Promise<IMenu[]> => {
+  const menus: IMenu[] = []
+  for (let page = 1; page <= UPCOMING_MAX_PAGES; page++) {
+    const response = await getAllMenus({
+      branch,
+      isTemplate: false,
+      order: 'DESC',
+      page,
+      size: UPCOMING_PAGE_SIZE,
+    })
+    const items = response.result.items
+    menus.push(...items)
+    const last = items[items.length - 1]
+    if (!response.result.hasNext || !last || toDateKey(last.date) < fromDate) break
+  }
+  return menus.filter((menu) => toDateKey(menu.date) >= fromDate)
+}
+
+/** Thực đơn theo ngày từ `fromDate` trở đi — cho chế độ "Theo tuần" (chỉ cần các ngày tới). */
+export const useUpcomingBranchMenus = (
+  branchSlug: string | undefined,
+  fromDate: string,
+) =>
+  useQuery({
+    queryKey: ['menus', 'branch-upcoming', branchSlug, fromDate],
+    queryFn: () => fetchUpcomingDatedMenus(branchSlug as string, fromDate),
+    enabled: !!branchSlug,
+  })
+
+/**
+ * Mẫu (7) + 100 thực đơn theo ngày gần nhất của chi nhánh.
+ * `includeDated: false` → chỉ tải mẫu (nơi tự tải phần ngày, vd. useUpcomingBranchMenus).
+ */
+export const useBranchMenus = (
+  branchSlug: string | undefined,
+  { includeDated = true }: { includeDated?: boolean } = {},
+) => {
   const templatesQuery = useQuery({
     queryKey: ['menus', 'branch-all', branchSlug, true],
     queryFn: async () =>
@@ -63,7 +112,7 @@ export const useBranchMenus = (branchSlug: string | undefined) => {
         page: 1,
         size: 100,
       }),
-    enabled: !!branchSlug,
+    enabled: !!branchSlug && includeDated,
   })
 
   const templates = templatesQuery.data?.result.items ?? EMPTY_MENUS
@@ -79,6 +128,11 @@ export const useBranchMenus = (branchSlug: string | undefined) => {
     allMenus,
     isLoading: templatesQuery.isLoading || datedQuery.isLoading,
     isError: templatesQuery.isError || datedQuery.isError,
+    // Riêng từng phần: mẫu (7 thực đơn) về nhanh hơn nhiều so với thực đơn theo ngày
+    isTemplatesLoading: templatesQuery.isLoading,
+    isDatedLoading: datedQuery.isLoading,
+    isTemplatesError: templatesQuery.isError,
+    isDatedError: datedQuery.isError,
     // chỉ tải lại phần bị lỗi
     refetch: () => {
       if (templatesQuery.isError) templatesQuery.refetch()

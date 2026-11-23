@@ -134,18 +134,22 @@ describe('BulkDeleteMenuItemsDialog', () => {
     vi.mocked(showToast).mockReset()
   })
 
-  it('confirm screen lists at most 5 names in order, then "… và k món khác"', () => {
+  it('confirm screen lists every name in order inside a scroll area (no "… và k món khác")', () => {
     const { dialog } = renderDialog(many(7))
     expect(
       within(dialog).getByRole('heading', {
         name: 'Xoá 7 món khỏi thực đơn?',
       }),
     ).toBeInTheDocument()
-    const names = within(dialog)
-      .getAllByRole('listitem')
-      .map((li) => li.textContent)
-    expect(names).toEqual(['Món 1', 'Món 2', 'Món 3', 'Món 4', 'Món 5'])
-    expect(within(dialog).getByText('… và 2 món khác')).toBeInTheDocument()
+    const items = within(dialog).getAllByRole('listitem')
+    expect(items.map((li) => li.textContent)).toEqual([
+      'Món 1', 'Món 2', 'Món 3', 'Món 4', 'Món 5', 'Món 6', 'Món 7',
+    ])
+    // danh sách dài cuộn được: nằm trong viewport của ScrollArea (giới hạn cao ở viewport)
+    expect(
+      items[0].closest('[data-radix-scroll-area-viewport]'),
+    ).not.toBeNull()
+    expect(within(dialog).queryByText(/món khác/)).not.toBeInTheDocument()
     expect(
       within(dialog).getByText(
         'Món đã xoá không khôi phục được; muốn bán lại thì thêm lại món.',
@@ -157,7 +161,7 @@ describe('BulkDeleteMenuItemsDialog', () => {
     expect(remove).not.toHaveBeenCalled()
   })
 
-  it('shows every name and no "more" line for ≤ 5 items', () => {
+  it('shows every name for a short selection', () => {
     const { dialog } = renderDialog()
     expect(
       within(dialog)
@@ -327,7 +331,7 @@ describe('bulk delete locale keys', () => {
     'bulkSelectMode', 'bulkSelectDone', 'bulkSelectedCount',
     'bulkSelectAllVisible', 'bulkClearSelection', 'bulkDeleteButton',
     'bulkSelectGroupAria', 'bulkSelectItemAria', 'bulkDeleteTitle',
-    'bulkDeleteMore', 'bulkDeleteNote', 'bulkDeleteRunning',
+    'bulkDeleteNote', 'bulkDeleteRunning',
     'bulkDeleteResultDone', 'bulkDeleteResultFailed', 'bulkDeleteRetry',
     'bulkDeleteSuccess', 'bulkDeleteStatusRunning',
   ]

@@ -38,9 +38,9 @@ interface MenuItemRowProps {
 }
 
 // Lưới chung của dòng (chế độ chọn thêm cột ô tick đầu)
-const ROW_CLASS =
+export const ROW_CLASS =
   'grid items-center gap-x-3 gap-y-2 border-t px-4 py-2.5 first:border-t-0'
-const ROW_GRID =
+export const ROW_GRID =
   'grid-cols-[48px_minmax(0,1fr)_36px] min-[720px]:grid-cols-[48px_minmax(0,1fr)_210px_116px_36px]'
 const SELECT_ROW_GRID =
   'cursor-pointer select-none grid-cols-[20px_48px_minmax(0,1fr)] hover:bg-muted/50 min-[720px]:grid-cols-[20px_48px_minmax(0,1fr)_210px_116px_36px]'

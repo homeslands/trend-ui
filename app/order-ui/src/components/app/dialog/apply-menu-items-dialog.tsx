@@ -161,6 +161,21 @@ export default function ApplyMenuItemsDialog({
     return !!plan && !isEmptyMenuDeltaPlan(plan)
   }
 
+  // Đích không có gì để áp: nói rõ là "phần vừa sửa đã có sẵn ở đây", không phải "đã giống hệt"
+  // (đích vẫn có thể khác nguồn ở các món khác)
+  const singleChange = activeChanges.length === 1 ? activeChanges[0] : null
+  const alreadyAppliedLabel =
+    singleChange?.type === 'remove'
+      ? t('menu.deltaAlreadyNoItem', { ns: 'menu', name: singleChange.product.name })
+      : singleChange?.type === 'add'
+        ? t('menu.deltaAlreadyHasItem', { ns: 'menu', name: singleChange.product.name })
+        : t('menu.deltaAlreadyApplied', { ns: 'menu' })
+
+  // Có đích bị khoá vì phần vừa sửa không đổi gì, nhưng vẫn khác nguồn → gợi ý "Chép toàn bộ"
+  const hasBlockedButDifferent =
+    isDelta &&
+    allRows.some((r) => !r.diff.isSame && !hasDeltaEffect(r.menu.slug))
+
   // reset trạng thái khi đóng dialog — chỉ phụ thuộc `open`, không phụ thuộc allRows
   useEffect(() => {
     if (open) return
@@ -563,7 +578,7 @@ export default function ApplyMenuItemsDialog({
       <>
         {isEmptyMenuDeltaPlan(plan) ? (
           <span className="text-xs text-muted-foreground">
-            {t('menu.deltaSame', { ns: 'menu' })}
+            {alreadyAppliedLabel}
           </span>
         ) : (
           renderPlanTags(plan)
@@ -816,7 +831,9 @@ export default function ApplyMenuItemsDialog({
             {t('menu.allMenusSame', { ns: 'menu' })}
           </p>
         ) : (
-          <ScrollArea className="max-h-[50vh] min-h-0">
+          // Giới hạn cao đặt ở viewport: Root chỉ có max-h thì viewport (h-full) cao bằng nội dung,
+          // Root overflow-hidden cắt mất phần thừa → không cuộn được khi danh sách dài.
+          <ScrollArea className="min-h-0 [&>[data-radix-scroll-area-viewport]]:max-h-[50vh]">
             <div className="flex flex-col gap-3 pr-3">
               {!hasRun && (
                 <ChoiceCardGroup
@@ -871,6 +888,22 @@ export default function ApplyMenuItemsDialog({
                 t('menu.datedMenus', { ns: 'menu' }),
                 datedRows,
                 t('menu.deltaSelectAllDated', { ns: 'menu' }),
+              )}
+              {hasBlockedButDifferent && !hasRun && (
+                <p
+                  data-testid="delta-copy-hint"
+                  className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground"
+                >
+                  {t('menu.deltaCopyHint', { ns: 'menu', name: sourceLabel })}{' '}
+                  <button
+                    type="button"
+                    className="font-medium text-primary hover:underline disabled:opacity-50"
+                    disabled={isRunning}
+                    onClick={() => changeMode('copy')}
+                  >
+                    {t('menu.deltaCopyHintAction', { ns: 'menu' })}
+                  </button>
+                </p>
               )}
               {isDelta && !hasRun && (
                 <p className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">

@@ -81,7 +81,10 @@ export function SystemProductManagementTabsContent() {
 
   return (
     <div className="grid grid-cols-1 gap-6 w-full">
-      <div className="flex justify-start">{group}</div>
+      {/* Cùng vị trí với tab Món ăn: đệm trên của thanh dính (pt-1) + hàng cao bằng nút "Thêm món" (h-9) */}
+      <div className="pt-1">
+        <div className="flex min-h-9 items-center justify-start">{group}</div>
+      </div>
       {subTab === 'catalog' ? <CatalogTab /> : <SizeTab />}
     </div>
   )

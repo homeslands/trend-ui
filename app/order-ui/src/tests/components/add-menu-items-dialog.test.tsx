@@ -191,6 +191,60 @@ describe('AddMenuItemsDialog', () => {
     expect(submitButton()).toBeDisabled()
   })
 
+  it('"Chọn tất cả" selects every visible product (keeps earlier picks first), then turns into "Bỏ chọn"', () => {
+    renderDialog()
+    fireEvent.click(row('Xôi gà'))
+    fireEvent.click(screen.getByRole('button', { name: 'Chọn tất cả 4 món' }))
+
+    for (const name of ['Cà phê sữa', 'Trà đào', 'Bánh mì', 'Xôi gà']) {
+      expect(row(name)).toHaveAttribute('aria-selected', 'true')
+    }
+    const panel = selectedPanel()
+    expect(within(panel).getByText('Đã chọn (4)')).toBeInTheDocument()
+    const text = panel.textContent ?? ''
+    // món chọn trước giữ chỗ đầu, phần còn lại theo thứ tự danh sách
+    expect(text.indexOf('Xôi gà')).toBeLessThan(text.indexOf('Cà phê sữa'))
+    expect(text.indexOf('Cà phê sữa')).toBeLessThan(text.indexOf('Bánh mì'))
+    // món có giới hạn nhận số lượng mặc định
+    expect(within(panel).getByLabelText('Số lượng mỗi ngày của Bánh mì')).toHaveValue('20')
+    expect(submitButton()).toHaveTextContent('Thêm 4 món')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bỏ chọn 4 món' }))
+    expect(screen.getByText('Chưa chọn món nào.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Chọn tất cả 4 món' })).toBeInTheDocument()
+  })
+
+  it('"Chọn tất cả" only affects the filtered list (catalog / search)', () => {
+    renderDialog()
+    fireEvent.click(row('Trà đào'))
+    fireEvent.click(screen.getByRole('button', { name: /Đồ ăn/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Chọn tất cả 2 món' }))
+    expect(within(selectedPanel()).getByText('Đã chọn (3)')).toBeInTheDocument()
+
+    // bỏ chọn chỉ gỡ các món đang hiện, giữ Trà đào
+    fireEvent.click(screen.getByRole('button', { name: 'Bỏ chọn 2 món' }))
+    const panel = selectedPanel()
+    expect(within(panel).getByText('Đã chọn (1)')).toBeInTheDocument()
+    expect(panel.textContent).toContain('Trà đào')
+
+    // tìm không ra món nào → không có nút
+    fireEvent.change(screen.getByPlaceholderText('Tìm món để thêm'), {
+      target: { value: 'pizza' },
+    })
+    expect(screen.queryByRole('button', { name: /^Chọn tất cả/ })).not.toBeInTheDocument()
+  })
+
+  it('"Chọn tất cả" is disabled while showing placeholder data of another menu', () => {
+    useProducts.mockReturnValue({
+      data: { result: { items: PRODUCTS } },
+      isLoading: false,
+      isFetching: true,
+      isPlaceholderData: true,
+    })
+    renderDialog()
+    expect(screen.getByRole('button', { name: 'Chọn tất cả 4 món' })).toBeDisabled()
+  })
+
   it('offers "apply same number" only with ≥ 2 limited items', () => {
     renderDialog()
     fireEvent.click(row('Cà phê sữa'))

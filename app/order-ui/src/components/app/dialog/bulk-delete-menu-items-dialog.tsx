@@ -47,8 +47,6 @@ interface IBulkDeleteMenuItemsDialogProps {
 type Phase = 'confirm' | 'running' | 'result'
 type RowError = { code?: number; message?: string }
 
-const MAX_NAMES = 5
-
 const PROGRESS_LABELS: ICloneMenuCreateProgressLabels = {
   progress: 'menu.bulkDeleteRunning',
   resultDone: 'menu.bulkDeleteResultDone',
@@ -196,7 +194,6 @@ export default function BulkDeleteMenuItemsDialog({
   const processed = runItems.filter(
     (i) => statuses[i.slug] === 'done' || statuses[i.slug] === 'failed',
   ).length
-  const hiddenCount = Math.max(items.length - MAX_NAMES, 0)
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -226,22 +223,19 @@ export default function BulkDeleteMenuItemsDialog({
         </DialogHeader>
 
         {phase === 'confirm' ? (
-          <div className="flex flex-col gap-1 text-sm">
-            <ul className="flex list-disc flex-col gap-1 pl-5">
-              {items.slice(0, MAX_NAMES).map((item) => (
+          // Hiện đủ tên mọi món sẽ xoá; danh sách dài thì cuộn (giới hạn cao ở viewport)
+          <ScrollArea className="min-h-0 [&>[data-radix-scroll-area-viewport]]:max-h-[40vh]">
+            <ul className="flex list-disc flex-col gap-1 pl-5 pr-3 text-sm">
+              {items.map((item) => (
                 <li key={item.slug} className="break-words font-medium">
                   {item.name}
                 </li>
               ))}
             </ul>
-            {hiddenCount > 0 && (
-              <p className="pl-5 text-muted-foreground">
-                {t('menu.bulkDeleteMore', { count: hiddenCount })}
-              </p>
-            )}
-          </div>
+          </ScrollArea>
         ) : (
-          <ScrollArea className="max-h-[50vh] min-h-0">
+          // Giới hạn cao đặt ở viewport (Root chỉ có max-h thì viewport không cuộn được)
+          <ScrollArea className="min-h-0 [&>[data-radix-scroll-area-viewport]]:max-h-[50vh]">
             <div className="pr-3">
               <CloneMenuCreateProgress
                 items={runItems.map((item) => {

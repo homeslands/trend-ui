@@ -4,7 +4,7 @@ import moment from 'moment'
 import { useHasAuthorityState } from '@/hooks'
 import { useUserStore } from '@/stores'
 import { TODAY_MENU_AUTHORITY } from '@/constants/sidebar-permission'
-import { ProductDetailSkeleton } from '@/components/app/skeleton'
+import { MenuDetailSkeleton } from '@/app/system/menu-detail-management/components/menu-detail-skeleton'
 import { MenuDetailView } from '@/app/system/menu-detail-management/menu-detail-view'
 
 export default function TodayMenuPage() {
@@ -13,7 +13,7 @@ export default function TodayMenuPage() {
   const { hasAuthority, isLoading } = useHasAuthorityState(TODAY_MENU_AUTHORITY)
 
   if (isLoading) {
-    return <ProductDetailSkeleton />
+    return <MenuDetailSkeleton />
   }
 
   if (!hasAuthority) {

@@ -4,6 +4,8 @@ import { ICatalog, IMenuItem, IProduct } from '@/types'
 import {
   DELETED_PRODUCT_GROUP_KEY,
   buildAddMenuItemsPayload,
+  buildLockMenuItemRequest,
+  splitLockableMenuItems,
   countMenuItems,
   filterMenuItems,
   getMenuItemPriceLabel,
@@ -271,5 +273,35 @@ describe('mergeUpdatedMenuItem / menuHasItem', () => {
     expect(b).toBe(old.result.items[0].menuItems[1])
     // không sửa dữ liệu cũ
     expect(old.result.items[0].menuItems[0].isLocked).toBe(false)
+  })
+})
+
+describe('bulk lock helpers', () => {
+  it('buildLockMenuItemRequest keeps the default stock and does not reset the current stock', () => {
+    const item = mk({ name: 'cold', isLimit: true, def: 30, cur: 5 })
+    expect(buildLockMenuItemRequest(item, 'm1', true)).toEqual({
+      slug: 'i-cold',
+      menuSlug: 'm1',
+      productSlug: 'p-cold',
+      productName: 'cold',
+      defaultStock: 30,
+      isLocked: true,
+      isResetCurrentStock: false,
+    })
+    // không giới hạn: defaultStock null → 0 như công tắc ở từng dòng
+    expect(buildLockMenuItemRequest(mk({ name: 'cf' }), 'm1', false)).toMatchObject({
+      defaultStock: 0,
+      isLocked: false,
+    })
+  })
+
+  it('splitLockableMenuItems: items to lock (on sale) / to unlock (locked); deleted products are left out', () => {
+    const a = mk({ name: 'a' })
+    const b = mk({ name: 'b', locked: true })
+    const c = mk({ name: 'c' })
+    const gone = { ...mk({ name: 'gone' }), product: null } as unknown as IMenuItem
+    const { toLock, toUnlock } = splitLockableMenuItems([a, b, gone, c])
+    expect(toLock.map((i) => i.slug)).toEqual(['i-a', 'i-c'])
+    expect(toUnlock.map((i) => i.slug)).toEqual(['i-b'])
   })
 })

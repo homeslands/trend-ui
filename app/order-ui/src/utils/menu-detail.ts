@@ -6,6 +6,7 @@ import {
   IPaginationResponse,
   IProduct,
   ISpecificMenu,
+  IUpdateMenuItemRequest,
 } from '@/types'
 import { formatCurrency } from './formatCurrency'
 
@@ -191,3 +192,29 @@ export const mergeUpdatedMenuItem = (
     })),
   },
 })
+
+/** Request khoá / mở bán một món: gửi đủ tồn kho mặc định như công tắc ở từng dòng, không đặt lại số còn. */
+export const buildLockMenuItemRequest = (
+  item: IMenuItem,
+  menuSlug: string,
+  isLocked: boolean,
+): IUpdateMenuItemRequest => ({
+  slug: item.slug,
+  menuSlug,
+  productSlug: item.product.slug,
+  productName: item.product.name,
+  defaultStock: item.defaultStock ?? 0,
+  isLocked,
+  isResetCurrentStock: false,
+})
+
+/** Món đang chọn chia theo việc sẽ làm; món mất sản phẩm (product null) không khoá / mở được. */
+export const splitLockableMenuItems = (
+  items: IMenuItem[],
+): { toLock: IMenuItem[]; toUnlock: IMenuItem[] } => {
+  const lockable = items.filter(hasProduct)
+  return {
+    toLock: lockable.filter((i) => !i.isLocked),
+    toUnlock: lockable.filter((i) => i.isLocked),
+  }
+}
