@@ -4,7 +4,6 @@ import { ICatalog, IMenuItem, IProduct } from '@/types'
 import {
   DELETED_PRODUCT_GROUP_KEY,
   buildAddMenuItemsPayload,
-  buildLockMenuItemRequest,
   splitLockableMenuItems,
   countMenuItems,
   filterMenuItems,
@@ -277,24 +276,6 @@ describe('mergeUpdatedMenuItem / menuHasItem', () => {
 })
 
 describe('bulk lock helpers', () => {
-  it('buildLockMenuItemRequest keeps the default stock and does not reset the current stock', () => {
-    const item = mk({ name: 'cold', isLimit: true, def: 30, cur: 5 })
-    expect(buildLockMenuItemRequest(item, 'm1', true)).toEqual({
-      slug: 'i-cold',
-      menuSlug: 'm1',
-      productSlug: 'p-cold',
-      productName: 'cold',
-      defaultStock: 30,
-      isLocked: true,
-      isResetCurrentStock: false,
-    })
-    // không giới hạn: defaultStock null → 0 như công tắc ở từng dòng
-    expect(buildLockMenuItemRequest(mk({ name: 'cf' }), 'm1', false)).toMatchObject({
-      defaultStock: 0,
-      isLocked: false,
-    })
-  })
-
   it('splitLockableMenuItems: items to lock (on sale) / to unlock (locked); deleted products are left out', () => {
     const a = mk({ name: 'a' })
     const b = mk({ name: 'b', locked: true })

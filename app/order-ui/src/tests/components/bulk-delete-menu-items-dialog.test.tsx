@@ -16,7 +16,7 @@ import viCommon from '@/locales/vi/common.json'
 import viToast from '@/locales/vi/toast.json'
 import enMenu from '@/locales/en/menu.json'
 import { BulkDeleteMenuItemsDialog } from '@/components/app/dialog'
-import { deleteMenuItem } from '@/api'
+import { bulkDeleteMenuItems } from '@/api'
 import { MENU_ITEM_MUTATION_KEY } from '@/hooks'
 import { showToast } from '@/utils'
 
@@ -43,7 +43,7 @@ vi.mock('react-i18next', () => ({
 
 vi.mock('@/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/api')>()
-  return { ...actual, deleteMenuItem: vi.fn() }
+  return { ...actual, bulkDeleteMenuItems: vi.fn() }
 })
 
 vi.mock('@/utils', async (importOriginal) => {
@@ -51,7 +51,7 @@ vi.mock('@/utils', async (importOriginal) => {
   return { ...actual, showToast: vi.fn() }
 })
 
-const remove = vi.mocked(deleteMenuItem)
+const remove = vi.mocked(bulkDeleteMenuItems)
 
 // giống axios thật: message JS khác câu của BE; BE có thể không gửi message
 const axiosErr = (statusCode: number, message?: string) =>
@@ -97,6 +97,7 @@ function Harness({
       <BulkDeleteMenuItemsDialog
         open={open}
         onOpenChange={setOpen}
+        menuSlug="m1"
         items={items}
         onFinished={onFinished}
       />
@@ -123,10 +124,6 @@ const clickOutside = async () => {
   fireEvent.pointerDown(document.body)
 }
 
-const statuses = () =>
-  Array.from(document.querySelectorAll('[data-status]')).map((el) =>
-    el.getAttribute('data-status'),
-  )
 
 describe('BulkDeleteMenuItemsDialog', () => {
   beforeEach(() => {
@@ -179,130 +176,113 @@ describe('BulkDeleteMenuItemsDialog', () => {
     expect(onFinished).not.toHaveBeenCalled()
   })
 
-  it('deletes one by one in order with live progress, under MENU_ITEM_MUTATION_KEY', async () => {
-    const pending = [deferred(), deferred(), deferred()]
-    let call = 0
-    remove.mockImplementation(() => pending[call++].promise as never)
+  it('sends one DELETE /menu-item/bulk with every slug, under MENU_ITEM_MUTATION_KEY', async () => {
+    const pending = deferred()
+    remove.mockReturnValueOnce(pending.promise as never)
     const { dialog, queryClient } = renderDialog()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Xoá 3 món' }))
 
     await waitFor(() => expect(remove).toHaveBeenCalledTimes(1))
-    // rời bước xác nhận → tiêu đề trung tính, không còn câu hỏi
-    expect(
-      within(dialog).getByRole('heading', { name: 'Xoá 3 món' }),
-    ).toBeInTheDocument()
-    expect(
-      within(dialog).queryByRole('heading', { name: 'Xoá 3 món khỏi thực đơn?' }),
-    ).not.toBeInTheDocument()
-    expect(within(dialog).getByText('Đang xoá 0/3 món…')).toBeInTheDocument()
-    expect(within(dialog).getByRole('progressbar')).toBeInTheDocument()
-    expect(statuses()).toEqual(['running', 'pending', 'pending'])
-    expect(
-      queryClient
-        .getMutationCache()
-        .findAll({ mutationKey: [...MENU_ITEM_MUTATION_KEY] }),
-    ).toHaveLength(1)
+    expect(remove).toHaveBeenCalledWith({
+      menuSlug: 'm1',
+      menuItemSlugs: ['a', 'b', 'c'],
+    })
+    expect(queryClient.isMutating({ mutationKey: MENU_ITEM_MUTATION_KEY })).toBe(1)
+    const busy = within(dialog).getByRole('button', { name: 'Đang xoá 3 món…' })
+    expect(busy).toBeDisabled()
+    expect(busy).toHaveAttribute('aria-busy', 'true')
+    expect(within(dialog).getByRole('button', { name: 'Huỷ' })).toBeDisabled()
 
-    await act(async () => pending[0].resolve())
-    await waitFor(() => expect(remove).toHaveBeenCalledTimes(2))
-    expect(within(dialog).getByText('Đang xoá 1/3 món…')).toBeInTheDocument()
-    expect(statuses()).toEqual(['done', 'running', 'pending'])
-
-    await act(async () => pending[1].resolve())
-    await waitFor(() => expect(remove).toHaveBeenCalledTimes(3))
-    await act(async () => pending[2].resolve())
-    expect(remove.mock.calls.map((c) => c[0])).toEqual(['a', 'b', 'c'])
+    await act(async () => pending.resolve())
   })
 
-  it('all succeed → toast, onFinished with every slug, closes', async () => {
+  it('success → toast, onFinished with every slug, refreshes the menu and closes', async () => {
     remove.mockResolvedValue({} as never)
-    const { dialog, onFinished } = renderDialog()
+    const { dialog, onFinished, queryClient } = renderDialog()
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Xoá 3 món' }))
+
     await waitFor(() =>
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
     )
     expect(showToast).toHaveBeenCalledWith('Đã xoá 3 món')
-    expect(onFinished).toHaveBeenCalledTimes(1)
     expect(onFinished).toHaveBeenCalledWith({
       deleted: ['a', 'b', 'c'],
       failed: [],
     })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['specific-menu'] })
   })
 
-  it('item 2 fails (500), item 3 is already gone (113000) → "Đã xoá 2/3 món · 1 lỗi"; retry re-runs only item 2', async () => {
-    remove.mockImplementation(async (slug: string) => {
-      if (slug === 'b') throw axiosErr(500, 'Máy chủ lỗi')
-      if (slug === 'c') throw axiosErr(113000)
-      return {} as never
-    })
+  it('error → stays open with the BE message and a retry; nothing reported until it works', async () => {
+    remove.mockRejectedValueOnce(axiosErr(500, 'Lỗi máy chủ'))
+    remove.mockResolvedValueOnce({} as never)
     const { dialog, onFinished } = renderDialog()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Xoá 3 món' }))
 
-    expect(await within(dialog).findByText(/Đã xoá 2\/3 món/)).toBeInTheDocument()
-    expect(within(dialog).getByText('1 lỗi')).toHaveClass('text-destructive')
-    expect(within(dialog).getByText('Máy chủ lỗi')).toBeInTheDocument()
-    expect(statuses()).toEqual(['done', 'failed', 'done'])
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'Lỗi máy chủ',
+    )
     expect(onFinished).not.toHaveBeenCalled()
     expect(showToast).not.toHaveBeenCalled()
+    // vẫn đủ danh sách (BE không xoá món nào)
+    expect(within(dialog).getAllByRole('listitem')).toHaveLength(3)
 
-    remove.mockReset()
-    remove.mockResolvedValue({} as never)
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: 'Thử lại 1 món' }),
-    )
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Thử lại 3 món' }))
     await waitFor(() =>
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
     )
-    expect(remove.mock.calls.map((c) => c[0])).toEqual(['b'])
-    expect(showToast).toHaveBeenCalledWith('Đã xoá 3 món')
+    expect(remove).toHaveBeenCalledTimes(2)
     expect(onFinished).toHaveBeenCalledWith({
       deleted: ['a', 'b', 'c'],
       failed: [],
     })
   })
 
-  it('row error: no translated code and no BE message → generic "Yêu cầu thất bại" (never the axios JS message)', async () => {
-    remove.mockImplementation(async (slug: string) => {
-      if (slug === 'a') throw axiosErr(500)
-      if (slug === 'b') throw new Error('Request failed with status code 502')
-      return {} as never
-    })
-    const { dialog } = renderDialog()
+  it('113010 (an item is no longer in the menu) → translated message and the menu is reloaded', async () => {
+    remove.mockRejectedValueOnce(axiosErr(113010, 'Menu items not found in this menu: b'))
+    const { dialog, queryClient } = renderDialog()
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Xoá 3 món' }))
-    await within(dialog).findByRole('button', { name: 'Thử lại 2 món' })
-    expect(within(dialog).getAllByText('Yêu cầu thất bại')).toHaveLength(2)
-    expect(
-      within(dialog).queryByText(/Request failed with status code/),
-    ).not.toBeInTheDocument()
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      viToast.toast.menuItemsNotInMenu,
+    )
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['specific-menu'] })
   })
 
-  it('"Đóng" on the result screen reports deleted + failed and closes', async () => {
-    remove.mockImplementation(async (slug: string) => {
-      if (slug === 'b') throw axiosErr(500, 'Lỗi từ máy chủ')
-      return {} as never
-    })
-    const { dialog, onFinished } = renderDialog()
+  it('no translated code and no BE message → generic "Yêu cầu thất bại" (never the axios JS message)', async () => {
+    remove.mockRejectedValueOnce(axiosErr(500))
+    const { dialog } = renderDialog()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Xoá 3 món' }))
-    await within(dialog).findByRole('button', { name: 'Thử lại 1 món' })
-    // Không có mã dịch riêng → dùng message của BE, không phải message JS của axios
-    expect(within(dialog).getByText('Lỗi từ máy chủ')).toBeInTheDocument()
-    expect(
-      within(dialog).queryByText(/Request failed with status code/),
-    ).not.toBeInTheDocument()
+    const alert = await within(dialog).findByRole('alert')
+    expect(alert).toHaveTextContent(viToast.toast.requestFailed)
+    expect(alert).not.toHaveTextContent('status code')
+  })
 
-    fireEvent.click(within(dialog).getAllByRole('button', { name: 'Đóng' })[0])
+  it('over 200 items: chunks of 200; a failed later chunk keeps only the rest, "Đóng" reports both', async () => {
+    remove.mockResolvedValueOnce({} as never)
+    remove.mockRejectedValueOnce(axiosErr(500, 'Lỗi máy chủ'))
+    const items = many(250)
+    const { dialog, onFinished } = renderDialog(items)
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xoá 250 món' }))
+
+    const alert = await within(dialog).findByRole('alert')
+    expect(alert).toHaveTextContent('Đã xoá 200/250 món')
+    expect(remove.mock.calls.map(([req]) => req.menuItemSlugs.length)).toEqual([200, 50])
+    expect(within(dialog).getAllByRole('listitem')).toHaveLength(50)
+    expect(within(dialog).getByRole('button', { name: 'Thử lại 50 món' })).toBeEnabled()
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Đóng' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(onFinished).toHaveBeenCalledWith({
-      deleted: ['a', 'c'],
-      failed: ['b'],
+      deleted: items.slice(0, 200).map((i) => i.slug),
+      failed: items.slice(200).map((i) => i.slug),
     })
-    expect(showToast).not.toHaveBeenCalled()
   })
 
   it('cannot be closed with Esc, ✕ or an outside click while deleting', async () => {
     const pending = deferred()
     remove.mockReturnValueOnce(pending.promise as never)
-    remove.mockResolvedValue({} as never)
     const { dialog, onFinished } = renderDialog()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Xoá 3 món' }))
     await waitFor(() => expect(remove).toHaveBeenCalledTimes(1))
@@ -331,9 +311,10 @@ describe('bulk delete locale keys', () => {
     'bulkSelectMode', 'bulkSelectDone', 'bulkSelectedCount',
     'bulkSelectAllVisible', 'bulkClearSelection', 'bulkDeleteButton',
     'bulkSelectGroupAria', 'bulkSelectItemAria', 'bulkDeleteTitle',
-    'bulkDeleteNote', 'bulkDeleteRunning',
-    'bulkDeleteResultDone', 'bulkDeleteResultFailed', 'bulkDeleteRetry',
-    'bulkDeleteSuccess', 'bulkDeleteStatusRunning',
+    'bulkDeleteNote', 'bulkDeleteRunning', 'bulkDeleteResultDone',
+    'bulkDeleteRetry', 'bulkDeleteSuccess', 'bulkLockButton',
+    'bulkUnlockButton', 'bulkLockRunning', 'bulkUnlockRunning',
+    'bulkLockDone', 'bulkUnlockDone', 'bulkLockPartial', 'bulkUnlockPartial',
   ]
   it.each([['vi', viMenu], ['en', enMenu]])(
     'has every key under "menu" (%s)',
@@ -347,6 +328,16 @@ describe('bulk delete locale keys', () => {
     const en = enMenu.menu as unknown as Record<string, string>
     for (const k of keys.filter((k) => en[k].includes('{{count}}'))) {
       expect(en[`${k}_one`], `${k}_one`).toBeTruthy()
+    }
+  })
+  it('toast has a message for every new bulk error code (vi + en)', async () => {
+    const enToast = (await import('@/locales/en/toast.json')).default
+    for (const k of [
+      'menuSlugInvalid', 'menuItemSlugsInvalid', 'menuItemLockStatusInvalid',
+      'menuItemsNotInMenu', 'lockMenuItemsFailed', 'deleteMenuItemsFailed',
+    ]) {
+      expect((viToast.toast as Record<string, string>)[k], k).toBeTruthy()
+      expect((enToast.toast as Record<string, string>)[k], k).toBeTruthy()
     }
   })
 })

@@ -33,3 +33,9 @@ export enum Permission {
 
 /** Quyền con xem "Menu hôm nay" (không thuộc enum Permission của sidebar) */
 export const TODAY_MENU_AUTHORITY = 'VIEW_TODAY_MENU'
+
+/** Quyền con khoá / mở bán nhiều món trong chế độ "Chọn nhiều" của chi tiết thực đơn */
+export const BULK_LOCK_MENU_ITEM_AUTHORITY = 'BULK_LOCK_MENU_ITEM'
+
+/** Quyền con xoá nhiều món trong chế độ "Chọn nhiều" của chi tiết thực đơn */
+export const BULK_DELETE_MENU_ITEM_AUTHORITY = 'BULK_DELETE_MENU_ITEM'

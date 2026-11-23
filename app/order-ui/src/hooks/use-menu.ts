@@ -13,6 +13,7 @@ import {
   getPublicSpecificMenu,
   cloneMenu,
   copyMenuItems,
+  bulkLockMenuItems,
 } from '@/api'
 import {
   IAddMenuItemRequest,
@@ -25,6 +26,7 @@ import {
   ICloneMenuRequest,
   ICopyMenuItemsRequest,
   IMenu,
+  IBulkLockMenuItemsRequest,
 } from '@/types'
 import { useQuery, useMutation, useInfiniteQuery } from '@tanstack/react-query'
 import { toDateKey } from '@/utils/menu-sync'
@@ -295,6 +297,16 @@ export const useDeleteMenuItem = () => {
     mutationKey: MENU_ITEM_MUTATION_KEY,
     mutationFn: async (slug: string) => {
       return deleteMenuItem(slug)
+    },
+  })
+}
+
+/** Khoá / mở bán nhiều món của một thực đơn trong một request (lỗi → toast chung) */
+export const useBulkLockMenuItems = () => {
+  return useMutation({
+    mutationKey: MENU_ITEM_MUTATION_KEY,
+    mutationFn: async (data: IBulkLockMenuItemsRequest) => {
+      return bulkLockMenuItems(data)
     },
   })
 }

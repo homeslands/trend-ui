@@ -12,7 +12,7 @@ import { AxiosError } from 'axios'
 import { ApplyMenuItemsDialog } from '@/components/app/dialog'
 import {
   addMenuItems,
-  deleteMenuItem,
+  bulkDeleteMenuItems,
   getSpecificMenu,
   updateMenuItem,
 } from '@/api'
@@ -55,7 +55,7 @@ vi.mock('@/api', async (importOriginal) => {
     ...actual,
     getSpecificMenu: vi.fn(),
     addMenuItems: vi.fn(),
-    deleteMenuItem: vi.fn(),
+    bulkDeleteMenuItems: vi.fn(),
     updateMenuItem: vi.fn(),
   }
 })
@@ -187,7 +187,7 @@ describe('ApplyMenuItemsDialog — "Chỉ phần vừa sửa"', () => {
   beforeEach(() => {
     vi.mocked(getSpecificMenu).mockReset()
     vi.mocked(addMenuItems).mockReset()
-    vi.mocked(deleteMenuItem).mockReset()
+    vi.mocked(bulkDeleteMenuItems).mockReset()
     vi.mocked(updateMenuItem).mockReset()
     vi.mocked(showToast).mockReset()
     copyMenuItems.mockReset()
@@ -202,7 +202,7 @@ describe('ApplyMenuItemsDialog — "Chỉ phần vừa sửa"', () => {
         }) as never,
     )
     vi.mocked(addMenuItems).mockResolvedValue({} as never)
-    vi.mocked(deleteMenuItem).mockResolvedValue({} as never)
+    vi.mocked(bulkDeleteMenuItems).mockResolvedValue({} as never)
     vi.mocked(updateMenuItem).mockResolvedValue({} as never)
   })
 
@@ -426,9 +426,10 @@ describe('ApplyMenuItemsDialog — "Chỉ phần vừa sửa"', () => {
         ],
       ],
     ])
-    expect(vi.mocked(deleteMenuItem).mock.calls.map((c) => c[0])).toEqual([
-      't3-p-flan',
-      'today-p-flan',
+    // mỗi thực đơn một request gỡ nhiều món
+    expect(vi.mocked(bulkDeleteMenuItems).mock.calls.map((c) => c[0])).toEqual([
+      { menuSlug: 't3', menuItemSlugs: ['t3-p-flan'] },
+      { menuSlug: 'today', menuItemSlugs: ['today-p-flan'] },
     ])
     expect(vi.mocked(updateMenuItem).mock.calls.map((c) => c[0])).toEqual([
       {
@@ -482,8 +483,8 @@ describe('ApplyMenuItemsDialog — "Chỉ phần vừa sửa"', () => {
 
   it('a failing target does not block the next one; retry re-plans only the failed target (Review Focus 3)', async () => {
     const onOpenChange = vi.fn()
-    vi.mocked(deleteMenuItem).mockImplementation(async (slug) => {
-      if (slug === 'today-p-flan') throw axiosError(500, 'Lỗi máy chủ')
+    vi.mocked(bulkDeleteMenuItems).mockImplementation(async (req) => {
+      if (req.menuSlug === 'today') throw axiosError(500, 'Lỗi máy chủ')
       return {} as never
     })
     renderDialog({ onOpenChange })
@@ -514,13 +515,16 @@ describe('ApplyMenuItemsDialog — "Chỉ phần vừa sửa"', () => {
     )
     vi.mocked(getSpecificMenu).mockClear()
     vi.mocked(addMenuItems).mockClear()
-    vi.mocked(deleteMenuItem).mockReset()
-    vi.mocked(deleteMenuItem).mockResolvedValue({} as never)
+    vi.mocked(bulkDeleteMenuItems).mockReset()
+    vi.mocked(bulkDeleteMenuItems).mockResolvedValue({} as never)
     vi.mocked(updateMenuItem).mockClear()
 
     fireEvent.click(applyButton())
     await waitFor(() =>
-      expect(vi.mocked(deleteMenuItem)).toHaveBeenCalledWith('today-p-flan'),
+      expect(vi.mocked(bulkDeleteMenuItems)).toHaveBeenCalledWith({
+        menuSlug: 'today',
+        menuItemSlugs: ['today-p-flan'],
+      }),
     )
     await waitFor(() =>
       expect(
@@ -588,8 +592,8 @@ describe('ApplyMenuItemsDialog — "Chỉ phần vừa sửa"', () => {
     fireEvent.click(rowBox('t3'))
     fireEvent.click(applyButton())
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
-    expect(vi.mocked(deleteMenuItem).mock.calls.map((c) => c[0])).toEqual([
-      't3-p-flan',
+    expect(vi.mocked(bulkDeleteMenuItems).mock.calls.map((c) => c[0])).toEqual([
+      { menuSlug: 't3', menuItemSlugs: ['t3-p-flan'] },
     ])
     expect(vi.mocked(updateMenuItem).mock.calls.map((c) => c[0].slug)).toEqual([
       't3-p-cold',
@@ -604,7 +608,7 @@ describe('ApplyMenuItemsDialog — "Chỉ phần vừa sửa"', () => {
     fireEvent.click(applyButton())
     await waitFor(() => expect(copyMenuItems).toHaveBeenCalledTimes(4))
     expect(getSpecificMenu).not.toHaveBeenCalled()
-    expect(deleteMenuItem).not.toHaveBeenCalled()
+    expect(bulkDeleteMenuItems).not.toHaveBeenCalled()
   })
 
   it('initialTargets in delta mode selects only given targets with an effect', () => {

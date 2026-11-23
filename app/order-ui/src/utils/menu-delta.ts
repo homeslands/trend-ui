@@ -9,8 +9,8 @@ import {
   IUpdateMenuItemRequest,
 } from '@/types'
 import {
-  MENU_ITEM_NOT_FOUND_CODE,
   getMenuDayIndex,
+  runBulkMenuItemsInChunks,
   toDateKey,
 } from './menu-sync'
 
@@ -34,7 +34,8 @@ export type MenuDeltaPlan = {
 
 export type MenuDeltaApi = {
   addItems(items: IAddMenuItemRequest[]): Promise<unknown>
-  removeItem(slug: string): Promise<unknown>
+  /** Gỡ nhiều món của một thực đơn (DELETE /menu-item/bulk, ≤ 200 món mỗi request) */
+  removeItems(menuSlug: string, slugs: string[]): Promise<unknown>
   updateItem(req: IUpdateMenuItemRequest): Promise<unknown>
 }
 
@@ -167,7 +168,7 @@ export const getMenuDeltaApiError = (
   }
 }
 
-/** Thêm (một lần bulk) → xoá lần lượt → sửa số; dừng ở lỗi đầu tiên */
+/** Thêm (một lần bulk) → gỡ (bulk, theo lô 200) → sửa số; dừng ở lỗi đầu tiên */
 export const runMenuDeltaPlan = async (
   menuSlug: string,
   plan: MenuDeltaPlan,
@@ -179,14 +180,13 @@ export const runMenuDeltaPlan = async (
     return { ok: false, ...getMenuDeltaApiError(error) }
   }
 
-  for (const r of plan.remove) {
-    try {
-      await api.removeItem(r.menuItemSlug)
-    } catch (error) {
-      const e = getMenuDeltaApiError(error)
-      if (e.code === MENU_ITEM_NOT_FOUND_CODE) continue
-      return { ok: false, ...e }
-    }
+  // kế hoạch lập từ thực đơn vừa đọc lại → slug còn đúng; lệch (113010) thì báo lỗi, thử lại sẽ đọc lại
+  if (plan.remove.length > 0) {
+    const { error } = await runBulkMenuItemsInChunks(
+      plan.remove.map((r) => r.menuItemSlug),
+      (chunk) => api.removeItems(menuSlug, chunk),
+    )
+    if (error) return { ok: false, ...getMenuDeltaApiError(error) }
   }
 
   for (const { menuItem, to } of plan.stock) {

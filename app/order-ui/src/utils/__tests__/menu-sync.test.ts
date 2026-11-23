@@ -17,6 +17,8 @@ import {
   getTemplateWeekdayState,
   isMenuDateTaken,
   isMenuNotFoundError,
+  MAX_BULK_MENU_ITEMS,
+  runBulkMenuItemsInChunks,
   summarizeCloneDates,
   toDateKey,
 } from '../menu-sync'
@@ -526,5 +528,51 @@ describe('deleteMenuItemsSequentially', () => {
       failed: [],
     })
     expect(remove).not.toHaveBeenCalled()
+  })
+})
+
+describe('runBulkMenuItemsInChunks', () => {
+  const slugs = (n: number, prefix = 's') =>
+    Array.from({ length: n }, (_, i) => `${prefix}${i}`)
+
+  it('sends everything in one request when ≤ 200 (duplicates sent once)', async () => {
+    const request = vi.fn().mockResolvedValue(undefined)
+    const result = await runBulkMenuItemsInChunks(['a', 'b', 'a'], request)
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(request).toHaveBeenCalledWith(['a', 'b'])
+    expect(result).toEqual({ done: ['a', 'b'], remaining: [] })
+  })
+
+  it('splits into chunks of 200', async () => {
+    expect(MAX_BULK_MENU_ITEMS).toBe(200)
+    const request = vi.fn().mockResolvedValue(undefined)
+    const all = slugs(450)
+    const result = await runBulkMenuItemsInChunks(all, request)
+    expect(request.mock.calls.map(([c]) => c.length)).toEqual([200, 200, 50])
+    expect(result.done).toEqual(all)
+    expect(result.remaining).toEqual([])
+  })
+
+  it('stops at the first failed chunk and reports what is left', async () => {
+    const boom = new Error('boom')
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(boom)
+    const all = slugs(450)
+    const result = await runBulkMenuItemsInChunks(all, request)
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(result.done).toEqual(all.slice(0, 200))
+    expect(result.remaining).toEqual(all.slice(200))
+    expect(result.error).toBe(boom)
+  })
+
+  it('does nothing for an empty list', async () => {
+    const request = vi.fn()
+    expect(await runBulkMenuItemsInChunks([], request)).toEqual({
+      done: [],
+      remaining: [],
+    })
+    expect(request).not.toHaveBeenCalled()
   })
 })

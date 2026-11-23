@@ -178,11 +178,11 @@ describe('menu items whose product is null (deleted product)', () => {
     ])
     const api = {
       addItems: vi.fn().mockResolvedValue(undefined),
-      removeItem: vi.fn().mockResolvedValue(undefined),
+      removeItems: vi.fn().mockResolvedValue(undefined),
       updateItem: vi.fn().mockResolvedValue(undefined),
     }
     expect(await runMenuDeltaPlan('m', plan, api)).toEqual({ ok: true })
-    expect(api.removeItem).not.toHaveBeenCalled()
+    expect(api.removeItems).not.toHaveBeenCalled()
     expect(api.updateItem.mock.calls.map((c) => c[0].slug)).toEqual(['i-a'])
   })
 
@@ -246,7 +246,7 @@ describe('runMenuDeltaPlan', () => {
   }
   const mkApi = () => ({
     addItems: vi.fn().mockResolvedValue(undefined),
-    removeItem: vi.fn().mockResolvedValue(undefined),
+    removeItems: vi.fn().mockResolvedValue(undefined),
     updateItem: vi.fn().mockResolvedValue(undefined),
   })
 
@@ -255,7 +255,8 @@ describe('runMenuDeltaPlan', () => {
     const res = await runMenuDeltaPlan('m', plan, api)
     expect(res).toEqual({ ok: true })
     expect(api.addItems).toHaveBeenCalledTimes(1)
-    expect(api.removeItem.mock.calls).toEqual([['r1'], ['r2']])
+    // gỡ nhiều món của thực đơn trong một request
+    expect(api.removeItems.mock.calls).toEqual([['m', ['r1', 'r2']]])
     expect(api.updateItem).toHaveBeenCalledWith({
       slug: 'i-a',
       menuSlug: 'm',
@@ -273,19 +274,18 @@ describe('runMenuDeltaPlan', () => {
     expect(api.addItems).not.toHaveBeenCalled()
   })
 
-  it('treats 113000 on remove as ok', async () => {
+  it('does not call removeItems when remove is empty', async () => {
     const api = mkApi()
-    api.removeItem.mockRejectedValueOnce(axiosErr(113000, 'gone'))
-    expect(await runMenuDeltaPlan('m', plan, api)).toEqual({ ok: true })
-    expect(api.removeItem).toHaveBeenCalledTimes(2)
+    await runMenuDeltaPlan('m', { ...plan, remove: [] }, api)
+    expect(api.removeItems).not.toHaveBeenCalled()
   })
 
-  it('stops at first error with code and BE message only', async () => {
+  it('stops at a bulk remove error with code and BE message only', async () => {
     const api = mkApi()
-    api.removeItem.mockRejectedValueOnce(axiosErr(500100, 'loi be'))
+    api.removeItems.mockRejectedValueOnce(axiosErr(113010, 'not in menu'))
     const res = await runMenuDeltaPlan('m', plan, api)
-    expect(res).toEqual({ ok: false, code: 500100, message: 'loi be' })
-    expect(api.removeItem).toHaveBeenCalledTimes(1)
+    expect(res).toEqual({ ok: false, code: 113010, message: 'not in menu' })
+    expect(api.removeItems).toHaveBeenCalledTimes(1)
     expect(api.updateItem).not.toHaveBeenCalled()
   })
 
@@ -294,7 +294,7 @@ describe('runMenuDeltaPlan', () => {
     api.addItems.mockRejectedValueOnce(new Error('Network Error'))
     const res = await runMenuDeltaPlan('m', plan, api)
     expect(res).toEqual({ ok: false, code: undefined, message: undefined })
-    expect(api.removeItem).not.toHaveBeenCalled()
+    expect(api.removeItems).not.toHaveBeenCalled()
   })
 })
 

@@ -34,11 +34,15 @@ import {
 } from '@/hooks'
 import {
   addMenuItems,
-  deleteMenuItem,
+  bulkDeleteMenuItems,
   getSpecificMenu,
   updateMenuItem,
 } from '@/api'
-import { IAddMenuItemRequest, IUpdateMenuItemRequest } from '@/types'
+import {
+  IAddMenuItemRequest,
+  IBulkMenuItemsRequest,
+  IUpdateMenuItemRequest,
+} from '@/types'
 import {
   MenuDeltaChange,
   MenuDeltaPlan,
@@ -94,9 +98,9 @@ export default function ApplyMenuItemsDialog({
     mutationFn: (items: IAddMenuItemRequest[]) => addMenuItems(items),
     meta: { ignoreGlobalError: true },
   })
-  const { mutateAsync: removeItem } = useMutation({
+  const { mutateAsync: removeItems } = useMutation({
     mutationKey: MENU_ITEM_MUTATION_KEY,
-    mutationFn: (slug: string) => deleteMenuItem(slug),
+    mutationFn: (req: IBulkMenuItemsRequest) => bulkDeleteMenuItems(req),
     meta: { ignoreGlobalError: true },
   })
   const { mutateAsync: updateItem } = useMutation({
@@ -313,7 +317,8 @@ export default function ApplyMenuItemsDialog({
     const plan = planMenuDelta(menu, toApply)
     const result = await runMenuDeltaPlan(slug, plan, {
       addItems,
-      removeItem,
+      removeItems: (menuSlug, menuItemSlugs) =>
+        removeItems({ menuSlug, menuItemSlugs }),
       updateItem,
     })
     return result.ok ? { ok: true, plan } : result

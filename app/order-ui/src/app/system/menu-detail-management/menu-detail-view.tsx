@@ -8,10 +8,16 @@ import { isAxiosError } from 'axios'
 
 import {
   MENU_ITEM_MUTATION_KEY,
+  useBulkLockMenuItems,
   useCatalogs,
+  useHasAuthority,
   useMenuSyncTargets,
   useSpecificMenu,
 } from '@/hooks'
+import {
+  BULK_DELETE_MENU_ITEM_AUTHORITY,
+  BULK_LOCK_MENU_ITEM_AUTHORITY,
+} from '@/constants/sidebar-permission'
 import { MenuDetailSkeleton } from '@/app/system/menu-detail-management/components/menu-detail-skeleton'
 import { MenuItemRow, MenuRelationLine, MenuSyncBanner } from './components'
 import {
@@ -25,7 +31,6 @@ import { cn } from '@/lib/utils'
 import {
   DELETED_PRODUCT_GROUP_KEY,
   MenuDetailFilter,
-  buildLockMenuItemRequest,
   canUseMenuSync,
   countMenuItems,
   filterMenuItems,
@@ -34,11 +39,11 @@ import {
   groupMenuItemsByCatalog,
   hasProduct,
   isMenuNotFoundError,
+  runBulkMenuItemsInChunks,
   showErrorToast,
   showToast,
   splitLockableMenuItems,
 } from '@/utils'
-import { updateMenuItem } from '@/api'
 import { IApiErrorResponse, IMenuItem, ISpecificMenuRequest } from '@/types'
 import { useUserStore } from '@/stores'
 
@@ -185,13 +190,14 @@ export function MenuDetailView({ query, variant }: MenuDetailViewProps) {
   const [isSelecting, setIsSelecting] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
   const [isBulkDeleteOpen, setIsBulkDeleteOpen] = useState(false)
-  // khoá / mở bán nhiều món đang chạy (tiến độ hiện trên nút)
-  const [lockRun, setLockRun] = useState<{
-    isLocked: boolean
-    done: number
-    total: number
-  } | null>(null)
-  const isLockRunning = lockRun !== null
+  // khoá (true) / mở bán (false) nhiều món đang chạy; null = không chạy
+  const [lockingAs, setLockingAs] = useState<boolean | null>(null)
+  const isLockRunning = lockingAs !== null
+  // Quyền con của nhóm Quản lý thực đơn: không có quyền nào → không có chế độ "Chọn nhiều"
+  const canBulkLock = useHasAuthority(BULK_LOCK_MENU_ITEM_AUTHORITY)
+  const canBulkDelete = useHasAuthority(BULK_DELETE_MENU_ITEM_AUTHORITY)
+  const canBulkSelect = canBulkLock || canBulkDelete
+  const { mutateAsync: bulkLock } = useBulkLockMenuItems()
   const selectToggleRef = useRef<HTMLButtonElement>(null)
 
   // sang thực đơn khác trên cùng route → bỏ chế độ chọn (lựa chọn thuộc thực đơn cũ)
@@ -288,8 +294,9 @@ export function MenuDetailView({ query, variant }: MenuDetailViewProps) {
     queryClient.invalidateQueries({ queryKey: ['menus'] })
   }, [queryClient])
 
-  // Khoá / mở bán nhiều món: BE chưa có API hàng loạt → gửi lần lượt từng món (như xoá nhiều).
-  // Không hỏi xác nhận (đảo lại được). Xong hết → thoát chế độ chọn; có lỗi → chỉ chọn lại món lỗi.
+  // Khoá / mở bán nhiều món: một request PATCH /menu-item/bulk/lock (≤ 200 món mỗi lô, BE đổi hết
+  // hoặc không đổi món nào). Không hỏi xác nhận (đảo lại được). Xong → thoát chế độ chọn;
+  // lỗi → toast lỗi chung, giữ lựa chọn để thử lại (quá 200 món mà lô sau lỗi: chỉ chọn lại phần còn lại).
   const { toLock, toUnlock } = useMemo(
     () => splitLockableMenuItems(selectedItems),
     [selectedItems],
@@ -297,37 +304,35 @@ export function MenuDetailView({ query, variant }: MenuDetailViewProps) {
 
   const runBulkLock = async (isLocked: boolean) => {
     const menuSlug = menuDetailData?.slug
-    const targets = isLocked ? toLock : toUnlock
+    const targets = (isLocked ? toLock : toUnlock).map((item) => item.slug)
     if (!menuSlug || targets.length === 0 || isLockRunning) return
-    const failed: string[] = []
-    let done = 0
-    setLockRun({ isLocked, done, total: targets.length })
-    for (const item of targets) {
-      try {
-        await updateMenuItem(buildLockMenuItemRequest(item, menuSlug, isLocked))
-        done += 1
-      } catch {
-        failed.push(item.slug)
-      }
-      setLockRun({ isLocked, done: done + failed.length, total: targets.length })
-    }
-    setLockRun(null)
-    if (done > 0) handleChanged()
-    if (failed.length === 0) {
+    setLockingAs(isLocked)
+    const { done, remaining, error } = await runBulkMenuItemsInChunks(
+      targets,
+      (chunk) => bulkLock({ menuSlug, menuItemSlugs: chunk, isLocked }),
+    )
+    setLockingAs(null)
+    // cả khi lỗi: tải lại (vd. 113010 — có món vừa bị xoá ở nơi khác → tự bỏ khỏi lựa chọn)
+    handleChanged()
+    if (!error) {
       showToast(
-        t(isLocked ? 'menu.bulkLockDone' : 'menu.bulkUnlockDone', { count: done }),
+        t(isLocked ? 'menu.bulkLockDone' : 'menu.bulkUnlockDone', {
+          count: done.length,
+        }),
       )
       exitSelection()
       return
     }
-    showToast(
-      t(isLocked ? 'menu.bulkLockPartial' : 'menu.bulkUnlockPartial', {
-        done,
-        total: targets.length,
-        failed: failed.length,
-      }),
-    )
-    setSelected(new Set(failed))
+    if (done.length > 0) {
+      showToast(
+        t(isLocked ? 'menu.bulkLockPartial' : 'menu.bulkUnlockPartial', {
+          done: done.length,
+          total: targets.length,
+          failed: remaining.length,
+        }),
+      )
+      setSelected(new Set(remaining))
+    }
   }
 
   const weekday = (dayIndex: number) =>
@@ -475,7 +480,7 @@ export function MenuDetailView({ query, variant }: MenuDetailViewProps) {
                   </button>
                 ))}
               </div>
-              {(allItems.length > 0 || isSelecting) && (
+              {canBulkSelect && (allItems.length > 0 || isSelecting) && (
                 <button
                   ref={selectToggleRef}
                   type="button"
@@ -646,54 +651,60 @@ export function MenuDetailView({ query, variant }: MenuDetailViewProps) {
                 )}
               </div>
               <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="gap-1.5"
-                  disabled={toLock.length === 0 || isLockRunning}
-                  aria-busy={lockRun?.isLocked === true}
-                  onClick={() => runBulkLock(true)}
-                >
-                  {lockRun?.isLocked === true ? (
-                    <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />
-                  ) : (
-                    <Lock className="h-4 w-4" />
-                  )}
-                  {lockRun?.isLocked === true
-                    ? t('menu.bulkLockRunning', {
-                        done: lockRun.done,
-                        total: lockRun.total,
-                      })
-                    : t('menu.bulkLockButton', { count: toLock.length })}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="gap-1.5"
-                  disabled={toUnlock.length === 0 || isLockRunning}
-                  aria-busy={lockRun?.isLocked === false}
-                  onClick={() => runBulkLock(false)}
-                >
-                  {lockRun?.isLocked === false ? (
-                    <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />
-                  ) : (
-                    <LockOpen className="h-4 w-4" />
-                  )}
-                  {lockRun?.isLocked === false
-                    ? t('menu.bulkUnlockRunning', {
-                        done: lockRun.done,
-                        total: lockRun.total,
-                      })
-                    : t('menu.bulkUnlockButton', { count: toUnlock.length })}
-                </Button>
-                <Button
-                  type="button"
-                  variant="destructive"
-                  disabled={selectedCount === 0 || isLockRunning}
-                  onClick={() => setIsBulkDeleteOpen(true)}
-                >
-                  {t('menu.bulkDeleteButton', { count: selectedCount })}
-                </Button>
+                {canBulkLock && (
+                  <>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="gap-1.5"
+                      disabled={toLock.length === 0 || isLockRunning}
+                      aria-busy={lockingAs === true}
+                      onClick={() => runBulkLock(true)}
+                    >
+                      {lockingAs === true ? (
+                        <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />
+                      ) : (
+                        <Lock className="h-4 w-4" />
+                      )}
+                      {t(
+                        lockingAs === true
+                          ? 'menu.bulkLockRunning'
+                          : 'menu.bulkLockButton',
+                        { count: toLock.length },
+                      )}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="gap-1.5"
+                      disabled={toUnlock.length === 0 || isLockRunning}
+                      aria-busy={lockingAs === false}
+                      onClick={() => runBulkLock(false)}
+                    >
+                      {lockingAs === false ? (
+                        <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />
+                      ) : (
+                        <LockOpen className="h-4 w-4" />
+                      )}
+                      {t(
+                        lockingAs === false
+                          ? 'menu.bulkUnlockRunning'
+                          : 'menu.bulkUnlockButton',
+                        { count: toUnlock.length },
+                      )}
+                    </Button>
+                  </>
+                )}
+                {canBulkDelete && (
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    disabled={selectedCount === 0 || isLockRunning}
+                    onClick={() => setIsBulkDeleteOpen(true)}
+                  >
+                    {t('menu.bulkDeleteButton', { count: selectedCount })}
+                  </Button>
+                )}
                 <Button
                   type="button"
                   variant="outline"
@@ -712,6 +723,7 @@ export function MenuDetailView({ query, variant }: MenuDetailViewProps) {
         <BulkDeleteMenuItemsDialog
           open={isBulkDeleteOpen}
           onOpenChange={setIsBulkDeleteOpen}
+          menuSlug={menuDetailData.slug}
           items={selectedItems.map((i) => ({
             slug: i.slug,
             // product null = sản phẩm đã bị xoá (dữ liệu cũ)

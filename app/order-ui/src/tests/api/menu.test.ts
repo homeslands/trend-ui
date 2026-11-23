@@ -15,6 +15,8 @@ import {
   getPublicSpecificMenu,
   cloneMenu,
   copyMenuItems,
+  bulkLockMenuItems,
+  bulkDeleteMenuItems,
 } from '@/api'
 import { SERVER_ERROR } from '../constants'
 
@@ -359,6 +361,44 @@ describe('Menu API', () => {
     it('should handle server error', async () => {
       ;(http.delete as Mock).mockRejectedValue(SERVER_ERROR)
       await expect(deleteMenuItem('menu-item-1')).rejects.toEqual(SERVER_ERROR)
+    })
+  })
+
+  describe('bulkLockMenuItems', () => {
+    it('patches /menu-item/bulk/lock with the menu, item slugs and lock status', async () => {
+      const mockResponse = { data: { result: [] } }
+      ;(http.patch as Mock).mockResolvedValue(mockResponse)
+      const req = { menuSlug: 'm1', menuItemSlugs: ['a', 'b'], isLocked: true }
+
+      const result = await bulkLockMenuItems(req)
+      expect(http.patch).toHaveBeenCalledWith('/menu-item/bulk/lock', req)
+      expect(result).toEqual(mockResponse.data)
+    })
+
+    it('should handle server error', async () => {
+      ;(http.patch as Mock).mockRejectedValue(SERVER_ERROR)
+      await expect(
+        bulkLockMenuItems({ menuSlug: 'm1', menuItemSlugs: ['a'], isLocked: false }),
+      ).rejects.toEqual(SERVER_ERROR)
+    })
+  })
+
+  describe('bulkDeleteMenuItems', () => {
+    it('sends the menu and item slugs as the DELETE body', async () => {
+      const mockResponse = { data: { result: null } }
+      ;(http.delete as Mock).mockResolvedValue(mockResponse)
+      const req = { menuSlug: 'm1', menuItemSlugs: ['a', 'b'] }
+
+      const result = await bulkDeleteMenuItems(req)
+      expect(http.delete).toHaveBeenCalledWith('/menu-item/bulk', { data: req })
+      expect(result).toEqual(mockResponse.data)
+    })
+
+    it('should handle server error', async () => {
+      ;(http.delete as Mock).mockRejectedValue(SERVER_ERROR)
+      await expect(
+        bulkDeleteMenuItems({ menuSlug: 'm1', menuItemSlugs: ['a'] }),
+      ).rejects.toEqual(SERVER_ERROR)
     })
   })
 

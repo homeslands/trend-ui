@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, within, waitFor } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { act, render, screen, fireEvent, within, waitFor } from '@testing-library/react'
 import { AxiosError, AxiosHeaders } from 'axios'
 
 import { MenuDetailView } from '@/app/system/menu-detail-management/menu-detail-view'
@@ -26,6 +26,8 @@ const {
   useSpecificMenu,
   updateMenuItemApi,
   showToastMock,
+  bulkLockApi,
+  authorities,
 } = vi.hoisted(() => ({
   mutationState: vi.fn(),
   menuItems: vi.fn(),
@@ -34,6 +36,9 @@ const {
   useSpecificMenu: vi.fn(),
   updateMenuItemApi: vi.fn(),
   showToastMock: vi.fn(),
+  bulkLockApi: vi.fn(),
+  // quyền con của tài khoản (mặc định có cả khoá nhiều + xoá nhiều)
+  authorities: { codes: new Set(['BULK_LOCK_MENU_ITEM', 'BULK_DELETE_MENU_ITEM']) },
 }))
 
 vi.mock('@/api', () => ({
@@ -64,6 +69,10 @@ vi.mock('@/hooks', () => ({
     return { data: result === undefined ? undefined : { result } }
   },
   useMenuSyncTargets: () => ({ differentCount: 2 }),
+  useHasAuthority: (code: string) => authorities.codes.has(code),
+  useBulkLockMenuItems: () => ({
+    mutateAsync: (req: unknown) => bulkLockApi(req),
+  }),
   useSpecificMenu: (...args: unknown[]) => {
     useSpecificMenu(...args)
     const loading = isLoadingMenu()
@@ -137,17 +146,19 @@ vi.mock('@/components/app/dialog', () => ({
   // giả lập dialog xoá nhiều: liệt kê tên, nút báo xong hết / lỗi món đầu
   BulkDeleteMenuItemsDialog: ({
     open,
+    menuSlug,
     items,
     onOpenChange,
     onFinished,
   }: {
     open: boolean
+    menuSlug: string
     items: { slug: string; name: string }[]
     onOpenChange: (v: boolean) => void
     onFinished: (r: { deleted: string[]; failed: string[] }) => void
   }) =>
     open ? (
-      <div role="dialog" data-testid="bulk-dialog">
+      <div role="dialog" data-testid="bulk-dialog" data-menu-slug={menuSlug}>
         <span data-testid="bulk-names">
           {items.map((i) => i.name).join(',')}
         </span>
@@ -603,20 +614,20 @@ describe('MenuDetailView', () => {
   })
 
   describe('multi-select mode', () => {
+    // slug món theo tên (slug sinh tuần tự nên lấy lại từ dữ liệu vừa dựng)
+    let slugOf: Record<string, string> = {}
     const setup = () => {
-      menuItems.mockReturnValue([
-        menu({
-          menuItems: [
-            item('Cà phê sữa'),
-            item('Bánh flan', { catalog: 'c2', isLocked: true }),
-            item('Cold brew', {
-              isLimit: true,
-              defaultStock: 30,
-              currentStock: 5,
-            }),
-          ],
+      const items = [
+        item('Cà phê sữa'),
+        item('Bánh flan', { catalog: 'c2', isLocked: true }),
+        item('Cold brew', {
+          isLimit: true,
+          defaultStock: 30,
+          currentStock: 5,
         }),
-      ])
+      ]
+      slugOf = Object.fromEntries(items.map((i) => [i.product.name, i.slug]))
+      menuItems.mockReturnValue([menu({ menuItems: items })])
       return renderView()
     }
     const toggle = () =>
@@ -652,9 +663,10 @@ describe('MenuDetailView', () => {
       expect(unlockBtn()).toBeEnabled()
     })
 
-    it('"Khoá" locks each on-sale selected item in turn (stock kept), toasts, refreshes and leaves selection mode', async () => {
-      updateMenuItemApi.mockReset().mockResolvedValue({ result: {} })
+    it('"Khoá" sends one bulk request with the on-sale selected items, toasts, refreshes and leaves selection mode', async () => {
+      bulkLockApi.mockReset().mockResolvedValue({ result: [] })
       showToastMock.mockReset()
+      invalidateQueries.mockReset()
       setup()
       fireEvent.click(toggle())
       fireEvent.click(rowBox('Cà phê sữa'))
@@ -667,22 +679,44 @@ describe('MenuDetailView', () => {
           screen.queryByRole('region', { name: 'menu.bulkSelectMode' }),
         ).not.toBeInTheDocument(),
       )
-      expect(updateMenuItemApi).toHaveBeenCalledTimes(2)
-      const calls = updateMenuItemApi.mock.calls.map((c) => c[0])
-      expect(calls.map((c) => c.productName)).toEqual(['Cà phê sữa', 'Cold brew'])
-      expect(calls[1]).toMatchObject({
+      expect(bulkLockApi).toHaveBeenCalledTimes(1)
+      expect(bulkLockApi).toHaveBeenCalledWith({
         menuSlug: 'm1',
+        // món đang khoá (Bánh flan) không gửi
+        menuItemSlugs: [slugOf['Cà phê sữa'], slugOf['Cold brew']],
         isLocked: true,
-        defaultStock: 30,
-        isResetCurrentStock: false,
       })
+      expect(updateMenuItemApi).not.toHaveBeenCalled()
       expect(showToastMock).toHaveBeenCalledWith('menu.bulkLockDone(2)')
       expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['menus'] })
     })
 
-    it('"Mở bán" with a failure keeps selection mode with only the failed items selected', async () => {
-      updateMenuItemApi.mockReset().mockRejectedValue(new Error('x'))
+    it('shows "Đang khoá N món…" on the button while the request runs', async () => {
+      let resolve!: () => void
+      bulkLockApi.mockReset().mockReturnValue(
+        new Promise<void>((r) => {
+          resolve = r
+        }),
+      )
+      setup()
+      fireEvent.click(toggle())
+      fireEvent.click(rowBox('Cà phê sữa'))
+      fireEvent.click(rowBox('Cold brew'))
+      fireEvent.click(lockBtn())
+
+      const busy = await within(bar()).findByRole('button', {
+        name: 'menu.bulkLockRunning(2)',
+      })
+      expect(busy).toBeDisabled()
+      expect(busy).toHaveAttribute('aria-busy', 'true')
+      expect(deleteBtn()).toBeDisabled()
+      await act(async () => resolve())
+    })
+
+    it('"Mở bán" failing keeps selection mode and the whole selection (BE changes nothing), and refreshes', async () => {
+      bulkLockApi.mockReset().mockRejectedValue(new Error('x'))
       showToastMock.mockReset()
+      invalidateQueries.mockReset()
       setup()
       fireEvent.click(toggle())
       fireEvent.click(rowBox('Bánh flan'))
@@ -690,13 +724,60 @@ describe('MenuDetailView', () => {
       fireEvent.click(unlockBtn())
 
       await waitFor(() =>
-        expect(showToastMock).toHaveBeenCalledWith('menu.bulkUnlockPartial(0|1|1)'),
+        expect(invalidateQueries).toHaveBeenCalledWith({
+          queryKey: ['specific-menu'],
+        }),
       )
-      expect(updateMenuItemApi).toHaveBeenCalledTimes(1)
-      expect(updateMenuItemApi.mock.calls[0][0]).toMatchObject({ isLocked: false })
+      expect(bulkLockApi).toHaveBeenCalledWith({
+        menuSlug: 'm1',
+        menuItemSlugs: [slugOf['Bánh flan']],
+        isLocked: false,
+      })
+      // lỗi đã có toast chung (MutationCache); không có toast thành công / một phần
+      expect(showToastMock).not.toHaveBeenCalled()
       expect(bar()).toBeInTheDocument()
       expect(rowBox('Bánh flan')).toBeChecked()
-      expect(rowBox('Cà phê sữa')).not.toBeChecked()
+      expect(rowBox('Cà phê sữa')).toBeChecked()
+      expect(unlockBtn()).toBeEnabled()
+    })
+
+    describe('authorities', () => {
+      const ALL = ['BULK_LOCK_MENU_ITEM', 'BULK_DELETE_MENU_ITEM']
+      afterEach(() => {
+        authorities.codes = new Set(ALL)
+      })
+
+      it('without BULK_LOCK_MENU_ITEM: no lock / unlock buttons, delete still there', () => {
+        authorities.codes = new Set(['BULK_DELETE_MENU_ITEM'])
+        setup()
+        fireEvent.click(toggle())
+        expect(
+          within(bar()).queryByRole('button', { name: /^menu\.bulkLockButton/ }),
+        ).not.toBeInTheDocument()
+        expect(
+          within(bar()).queryByRole('button', { name: /^menu\.bulkUnlockButton/ }),
+        ).not.toBeInTheDocument()
+        expect(deleteBtn()).toBeInTheDocument()
+      })
+
+      it('without BULK_DELETE_MENU_ITEM: no delete button, lock / unlock still there', () => {
+        authorities.codes = new Set(['BULK_LOCK_MENU_ITEM'])
+        setup()
+        fireEvent.click(toggle())
+        expect(
+          within(bar()).queryByRole('button', { name: /^menu\.bulkDeleteButton/ }),
+        ).not.toBeInTheDocument()
+        expect(lockBtn()).toBeInTheDocument()
+      })
+
+      it('with neither: no "Chọn nhiều" toggle at all', () => {
+        authorities.codes = new Set()
+        setup()
+        expect(
+          screen.queryByRole('button', { name: 'menu.bulkSelectMode' }),
+        ).not.toBeInTheDocument()
+        expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+      })
     })
 
     it('is off by default; the toggle turns it on and "Done" turns it off', () => {
@@ -838,6 +919,8 @@ describe('MenuDetailView', () => {
       fireEvent.click(rowBox('Cà phê sữa'))
       fireEvent.click(deleteBtn())
       expect(screen.getByTestId('bulk-dialog')).toBeInTheDocument()
+      // dialog biết thực đơn để gửi DELETE /menu-item/bulk
+      expect(screen.getByTestId('bulk-dialog')).toHaveAttribute('data-menu-slug', 'm1')
 
       fireEvent.keyDown(document, { key: 'Escape' })
       expect(bar()).toBeInTheDocument()

@@ -13,6 +13,8 @@ import {
   ISpecificMenuRequest,
   ICloneMenuRequest,
   ICopyMenuItemsRequest,
+  IBulkMenuItemsRequest,
+  IBulkLockMenuItemsRequest,
 } from '@/types'
 
 export async function getAllMenus(
@@ -114,6 +116,27 @@ export async function deleteMenuItem(
   const response = await http.delete<IApiResponse<IMenuItem>>(
     `/menu-item/${slug}`,
   )
+  return response.data
+}
+
+/** Khoá / mở bán nhiều món của một thực đơn (một transaction: lỗi thì không món nào đổi) */
+export async function bulkLockMenuItems(
+  params: IBulkLockMenuItemsRequest,
+): Promise<IApiResponse<IMenuItem[]>> {
+  const response = await http.patch<IApiResponse<IMenuItem[]>>(
+    `/menu-item/bulk/lock`,
+    params,
+  )
+  return response.data
+}
+
+/** Xoá nhiều món của một thực đơn (một transaction: lỗi thì không món nào bị xoá) */
+export async function bulkDeleteMenuItems(
+  params: IBulkMenuItemsRequest,
+): Promise<IApiResponse<null>> {
+  const response = await http.delete<IApiResponse<null>>(`/menu-item/bulk`, {
+    data: params,
+  })
   return response.data
 }
 

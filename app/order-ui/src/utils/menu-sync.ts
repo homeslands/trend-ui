@@ -310,13 +310,49 @@ export const MENU_ITEM_NOT_FOUND_CODE = 113000
 /** Món chưa được gắn khu bếp của chi nhánh (thêm món vào thực đơn) */
 export const PRODUCT_NOT_IN_CHEF_AREA_CODE = 113006
 
+/** Có slug không thuộc thực đơn (khoá / xoá nhiều món) — BE từ chối cả request */
+export const MENU_ITEMS_NOT_IN_MENU_CODE = 113010
+
+/** Số món tối đa của một request khoá / xoá nhiều món (BE) */
+export const MAX_BULK_MENU_ITEMS = 200
+
+export type BulkMenuItemsChunkResult = {
+  /** slug đã xử lý xong (các lô thành công) */
+  done: string[]
+  /** slug chưa xử lý: lô lỗi + các lô sau */
+  remaining: string[]
+  error?: unknown
+}
+
+/**
+ * Gửi khoá / xoá nhiều món theo lô ≤ 200 slug (mỗi lô một transaction ở BE, lỗi thì cả lô
+ * không đổi); dừng ở lô lỗi đầu tiên. Thường chỉ một lô.
+ */
+export const runBulkMenuItemsInChunks = async (
+  slugs: string[],
+  request: (chunk: string[]) => Promise<unknown>,
+): Promise<BulkMenuItemsChunkResult> => {
+  const unique = [...new Set(slugs)]
+  const done: string[] = []
+  for (let i = 0; i < unique.length; i += MAX_BULK_MENU_ITEMS) {
+    const chunk = unique.slice(i, i + MAX_BULK_MENU_ITEMS)
+    try {
+      await request(chunk)
+    } catch (error) {
+      return { done, remaining: unique.slice(i), error }
+    }
+    done.push(...chunk)
+  }
+  return { done, remaining: [] }
+}
+
 export type DeleteMenuItemFailure = {
   slug: string
   code?: number
   message?: string
 }
 
-/** Xoá lần lượt từng món (BE không có xoá nhiều); 113000 tính là đã xoá */
+/** Xoá lần lượt từng món (mỗi món ở một thực đơn khác nhau); 113000 tính là đã xoá */
 export const deleteMenuItemsSequentially = async (
   slugs: string[],
   remove: (slug: string) => Promise<unknown>,

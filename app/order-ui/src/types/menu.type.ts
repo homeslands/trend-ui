@@ -125,6 +125,16 @@ export interface IUpdateMenuItemRequest {
   isResetCurrentStock: boolean
 }
 
+/** PATCH /menu-item/bulk/lock, DELETE /menu-item/bulk — tối đa 200 món, mọi món phải thuộc thực đơn */
+export interface IBulkMenuItemsRequest {
+  menuSlug: string
+  menuItemSlugs: string[]
+}
+
+export interface IBulkLockMenuItemsRequest extends IBulkMenuItemsRequest {
+  isLocked: boolean
+}
+
 export interface IMenuItemStore {
   menuItems: IAddMenuItemRequest[]
   getMenuItems: () => IAddMenuItemRequest[]
