@@ -1,5 +1,51 @@
 {
   "profile": {
+    "account": {
+          "orderDetail": {"title": "Order details", "heading": "Order {{code}}", "items": "Items ({{count}})", "pickup": "Pickup", "note": "Order note", "customer": "Customer", "payment": "Payment", "subtotal": "Subtotal", "promotion": "Promotion", "voucher": "Voucher", "points": "Points used", "deliveryFee": "Delivery fee", "autoDiscount": "Automatic discount", "total": "Total", "notPaid": "Not paid", "transactionId": "Transaction ID: {{id}}", "invoice": "Invoice", "showInvoice": "Show invoice", "exportInvoice": "Export invoice", "itemNote": "Note: {{note}}", "notFound": "Order not found", "notFoundHint": "It may have been deleted or belong to another account.", "backToOrders": "Back to orders"},
+          "giftCards": {"description": "Cards you bought or received. Redeem a card to get coins.", "buy": "Buy a gift card", "usable": "Usable", "received": "Received {{date}}", "expires": "Expires {{date}}", "usedOn": "Used on {{date}}", "statusAvailable": "Active", "statusUsed": "Used", "statusExpired": "Expired", "empty": "You have no gift cards yet", "emptyHint": "Gift cards you buy or receive show up here with their code to redeem.", "emptyFiltered": "No usable gift cards"},
+          "coin": {"statsError": "Couldn't load coins received / used.", "description": "Pay with coins at the counter or when you order.", "balance": "Coins you have", "earned": "Received", "spent": "Used", "typeIn": "Coins in", "typeOut": "Coins out", "export": "Export history", "exporting": "Exporting…", "exported": "History exported", "exportOne": "Export PDF", "emptyFiltered": "No transactions match this filter"},
+          "points": {"description": "Earn points when you buy, use them to pay less next time.", "balance": "Points you have", "left": "{{points}} left", "empty": "No point activity yet", "emptyHint": "Points from each completed order show up here."},
+          "orders": {"description": "Your food orders and gift card orders.", "kindFood": "Food orders", "kindGiftCard": "Gift card orders", "statusFilter": "Filter by status", "moreItems": "+{{count}} more", "moreItems_one": "+{{count}} more", "editLeft": "{{count}} minutes left to edit", "editLeft_one": "{{count}} minute left to edit", "editOrder": "Edit order", "pay": "Pay", "usedPoints": "Used {{points}} points", "page": "Page {{page}} / {{total}}", "prev": "Previous", "next": "Next", "empty": "You have no orders yet", "emptyHint": "Orders you place show up here so you can follow them.", "emptyFiltered": "No orders with this status", "viewMenu": "See the menu", "continuePayment": "Continue payment", "cardCount": "{{title}} × {{count}}"},
+          "info": {"description": "Used when you order and to receive offers.", "profile": "Profile", "contact": "Contact", "security": "Security", "fullName": "Full name", "addAddress": "Add address", "verified": "Verified", "notVerified": "Not verified", "verify": "Verify", "password": "Password", "passwordHint": "Change your sign-in password", "change": "Change", "deleteTitle": "Delete account", "deleteHint": "You lose all points, coins and gift cards. This can't be undone.", "deleteAction": "Delete account", "saving": "Saving…", "addEmail": "Add email", "addDob": "Add date of birth"},
+          "common": {"empty": "Not set", "loadError": "Couldn't load the data.", "retry": "Try again", "all": "All", "emptyPeriod": "Nothing in this time range", "emptyPeriodHint": "Try 3 months or This year."},
+          "period": {"label": "Time range", "30d": "30 days", "90d": "3 months", "year": "This year", "custom": "Custom…", "apply": "Apply", "from": "From", "to": "To", "pickStart": "Pick a start date", "pickEnd": "Pick an end date", "cancel": "Cancel", "dayCount": "{{count}} days", "dayCount_one": "{{count}} day", "pickShort": "Select"},
+          "month": "{{month}}",
+          "title": "Account",
+          "groups": { "account": "Account", "shopping": "Shopping", "wallet": "My wallet" },
+          "menu": {
+            "info": "Personal info",
+            "history": "Orders",
+            "notifications": "Notifications",
+            "loyaltyPoint": "Loyalty points",
+            "coin": "Coins",
+            "giftCard": "Gift cards"
+          },
+          "wallet": {
+            "title": "My wallet",
+            "coin": "Coins",
+            "points": "Points",
+            "giftCards": "Gift cards",
+            "giftCardCount": "{{count}} cards",
+            "giftCardCount_one": "{{count}} card",
+            "coinCount": "{{amount}} coins",
+            "coinCount_one": "{{amount}} coin",
+            "pointCount": "{{amount}} points",
+            "pointCount_one": "{{amount}} point",
+            "hide": "Hide balance",
+            "show": "Show balance"
+          },
+          "qrTitle": "Pay with coins by QR",
+          "qrHint": "Scan the code at the counter to pay",
+          "edit": "Edit info",
+          "unreadCount": "{{count}} new",
+          "unreadCount_one": "{{count}} new",
+          "notifications": {
+            "empty": "No notifications yet",
+            "emptyHint": "Order, coin and point updates will show up here.",
+            "markAllRead": "Mark all as read",
+            "allRead": "You're all caught up"
+          }
+        },
     "accountAndSecurity": "Account and Security",
     "orderHistory": "Order History",
     "memberAndPromotion": "Member and Promotion",

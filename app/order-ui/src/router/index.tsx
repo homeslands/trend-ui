@@ -40,6 +40,8 @@ import {
   LoyaltyPointPage,
   CoinPage,
   GiftCardPageProfile,
+  ProfileNotificationsPage,
+  ProfileOrderDetailPage,
   PointQrPayPage,
   ClientPaymentPage,
   RevenuePage,
@@ -1358,6 +1360,14 @@ export const router = createBrowserRouter([
                   {
                     path: 'gift-card',
                     element: <SuspenseElement component={GiftCardPageProfile} />,
+                  },
+                  {
+                    path: 'notifications',
+                    element: <SuspenseElement component={ProfileNotificationsPage} />,
+                  },
+                  {
+                    path: 'history/:slug',
+                    element: <SuspenseElement component={ProfileOrderDetailPage} />,
                   },
                 ],
               },

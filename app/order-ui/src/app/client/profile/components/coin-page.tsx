@@ -1,11 +1,6 @@
-import { PointQrScanButton } from '@/components/app/button'
 import { CustomerCoinTabsContent } from '@/components/app/tabscontent'
 
+/** Nút quét QR nằm trong đầu trang của tab Xu */
 export default function CoinPage() {
-  return (
-    <div className="flex flex-col gap-4">
-      <PointQrScanButton />
-      <CustomerCoinTabsContent />
-    </div>
-  )
+  return <CustomerCoinTabsContent />
 }

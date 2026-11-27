@@ -423,9 +423,17 @@ export const ClientPaymentPage = React.lazy(() =>
   })),
 )
 
+// Link cũ /history?order=… → /profile/history/:slug
 export const ClientOrderHistoryPage = React.lazy(() =>
-  import('@/app/client/order-history').then((module) => ({
-    default: module.OrderHistoryPage,
+  import('@/app/client/profile/components/order-detail-page').then((module) => ({
+    default: module.LegacyOrderRedirect,
+  })),
+)
+
+// Chi tiết đơn trong khung Tài khoản
+export const ProfileOrderDetailPage = React.lazy(() =>
+  import('@/app/client/profile/components/order-detail-page').then((module) => ({
+    default: module.default,
   })),
 )
 
@@ -474,6 +482,13 @@ export const CoinPage = React.lazy(() =>
 // Profile Gift Card Page
 export const GiftCardPageProfile = React.lazy(() =>
   import('@/app/client/profile/components/gift-card-page').then((module) => ({
+    default: module.default,
+  })),
+)
+
+// Profile Notifications Page
+export const ProfileNotificationsPage = React.lazy(() =>
+  import('@/app/client/profile/components/notifications-page').then((module) => ({
     default: module.default,
   })),
 )

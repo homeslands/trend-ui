@@ -10,14 +10,16 @@ import { cn } from '@/lib'
 
 interface PointQrScanButtonProps {
   className?: string
+  /** mở máy quét ngay khi hiển thị (vd. "Quét lại" từ trang trả bằng QR) */
+  autoOpen?: boolean
 }
 
 /** Nút quét QR xu ở trang Xu (TRE-481). Lối vào còn lại nằm trong menu avatar ở header. */
-export default function PointQrScanButton({ className }: PointQrScanButtonProps) {
+export default function PointQrScanButton({ className, autoOpen = false }: PointQrScanButtonProps) {
   const { t } = useTranslation('pointQrPay')
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated)
   const userInfo = useUserStore((state) => state.userInfo)
-  const [isOpen, setIsOpen] = useState(false)
+  const [isOpen, setIsOpen] = useState(autoOpen)
 
   if (!isAuthenticated() || userInfo?.role?.name !== Role.CUSTOMER) return null
 

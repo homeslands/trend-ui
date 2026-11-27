@@ -1,4 +1,5 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
+import { isAxiosError } from 'axios'
 
 import {
   addNewOrderItem,
@@ -69,9 +70,16 @@ export const useOrdersPublic = () => {
 }
 
 // Hook
+/** Thử lại tối đa 3 lần với lỗi mạng / 5xx; lỗi 4xx (vd. không có đơn) không thử lại */
+export const retryUnlessClientError = (failureCount: number, error: unknown): boolean => {
+  const status = isAxiosError(error) ? error.response?.status : undefined
+  if (status !== undefined && status >= 400 && status < 500) return false
+  return failureCount < 3
+}
+
 export const useOrderBySlug = (
   slug: string | null | undefined,
-  options?: { ignoreGlobalError?: boolean },
+  options?: { ignoreGlobalError?: boolean; skipRetryOnClientError?: boolean },
 ) => {
   const isValidSlug = !!slug?.trim()
 
@@ -80,6 +88,8 @@ export const useOrderBySlug = (
     queryFn: () => getOrderBySlug(slug!), // dùng ! vì đã kiểm tra ở trên
     enabled: isValidSlug, // ✅ Chặn không fetch nếu slug không hợp lệ
     placeholderData: keepPreviousData,
+    // Trang chi tiết đơn của khách: mã sai thì báo ngay, không quay chờ ~7 giây thử lại
+    ...(options?.skipRetryOnClientError ? { retry: retryUnlessClientError } : {}),
     // Màn hình phụ quay ra quầy: một toast lỗi kỹ thuật ở đó là khách đọc, không phải
     // nhân viên. Nó tự truyền cờ này; màn thu ngân thì vẫn muốn thấy lỗi.
     meta: { ignoreGlobalError: options?.ignoreGlobalError ?? false },

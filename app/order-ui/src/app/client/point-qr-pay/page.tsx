@@ -90,7 +90,8 @@ export default function PointQrPayPage() {
     }
   }, [phase, outcome, order, userInfo?.slug, finishPayment])
 
-  const goRescan = () => navigate(ROUTE.CLIENT_PROFILE_COIN)
+  // quay về trang Xu và mở máy quét ngay
+  const goRescan = () => navigate(`${ROUTE.CLIENT_PROFILE_COIN}?scan=1`)
 
   const handlePay = () => {
     if (isPaying) return

@@ -595,6 +595,7 @@
   "order": {
     "added": "Thêm",
     "address": "Địa chỉ",
+    "selectStatus": "Chọn trạng thái",
     "aListOfOrders": "Danh sách đơn hàng",
     "apply": "Áp dụng",
     "at-table": "Bàn",

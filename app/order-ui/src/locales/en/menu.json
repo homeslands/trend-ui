@@ -651,6 +651,7 @@
   "order": {
     "added": "Added",
     "address": "Address",
+    "selectStatus": "Select status",
     "aListOfOrders": "List of orders",
     "apply": "Apply",
     "at-table": "At table",

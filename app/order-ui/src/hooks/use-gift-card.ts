@@ -9,7 +9,7 @@ import {
 } from '@/types'
 import { GiftCardUsageStatus } from '@/constants'
 import { useState, useCallback, useMemo } from 'react'
-import { useMutation, useQuery, useInfiniteQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import {
   getGiftCards,
   getUserGiftCards,
@@ -48,7 +48,17 @@ export const useGetUserGiftCards = (params?: IGiftCardGetRequest) => {
   })
 }
 
-export const useGetUserGiftCardsInfinite = ({ pageSize = 10 }) => {
+export const useGetUserGiftCardsInfinite = ({
+  pageSize = 10,
+  initialStatus,
+  allDates = false,
+}: {
+  pageSize?: number
+  /** trạng thái lọc ban đầu (mặc định Tất cả như trước) */
+  initialStatus?: GiftCardUsageStatus
+  /** không giới hạn ngày (mặc định: tháng hiện tại như trước) */
+  allDates?: boolean
+}) => {
   const today = moment()
   const { userInfo } = useUserStore()
   const [filters, setFilters] = useState<{
@@ -57,9 +67,9 @@ export const useGetUserGiftCardsInfinite = ({ pageSize = 10 }) => {
     toDate: string
     customerSlug: string | undefined
   }>({
-    status: GiftCardUsageStatus.ALL,
-    fromDate: today.startOf('month').format('YYYY-MM-DD'),
-    toDate: today.endOf('month').format('YYYY-MM-DD'),
+    status: initialStatus ?? GiftCardUsageStatus.ALL,
+    fromDate: allDates ? '' : today.startOf('month').format('YYYY-MM-DD'),
+    toDate: allDates ? '' : today.endOf('month').format('YYYY-MM-DD'),
     customerSlug: userInfo?.slug,
   })
 
@@ -294,11 +304,14 @@ export const useInitiateCardOrderPayment = () => {
 
 export const useUseGiftCard = () => {
   const { t } = useTranslation(['toast'])
+  const queryClient = useQueryClient()
 
   return useMutation({
     mutationFn: useGiftCard,
     onSuccess: () => {
       showToast(t('toast.giftCardUsedSuccess'))
+      // số "thẻ quà còn dùng được" trên ví tài khoản
+      queryClient.invalidateQueries({ queryKey: ['userGiftCards'] })
     },
   })
 }

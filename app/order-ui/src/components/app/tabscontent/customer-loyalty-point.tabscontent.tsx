@@ -1,234 +1,173 @@
-import { useEffect, useState } from 'react'
-import moment from 'moment'
+import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import {
-  TrendingUp,
-  Tag,
-} from 'lucide-react'
+import moment from 'moment'
+import { Star } from 'lucide-react'
 
+import { Button } from '@/components/ui'
 import {
-  Card, CardContent, DataTable,
-  Label,
-} from '@/components/ui'
-
-import { useIsMobile, useMyLoyaltyPointHistory, useMyLoyaltyPoints, usePagination } from '@/hooks'
-import { formatPoints } from '@/utils'
-import { useUserStore } from '@/stores'
-import { useLoyaltyPointTransactionColumns } from '@/app/client/profile/DataTable/columns'
-import { LoyaltyPointAction } from '@/app/client/profile/DataTable/actions'
+  AccountPageHeader,
+  AccountSection,
+  EmptyState,
+  FilterBar,
+  FilterChips,
+  ListSkeleton,
+  PeriodFilter,
+  SummaryStats,
+  TransactionGroup,
+  TransactionRow,
+} from '@/components/app/account'
+import { PointConversionRule } from '@/components/app/card'
+import { LoyaltyPointDetailHistoryDialog } from '@/components/app/dialog'
 import { LoyaltyPointHistoryType } from '@/constants'
-import { PointConversionRule } from '../card'
+import { BALANCE_MASK, useHideBalance, useMyLoyaltyPointHistory, useMyLoyaltyPoints } from '@/hooks'
+import { useUserStore } from '@/stores'
 import { ILoyaltyPointHistory } from '@/types'
-import { LoyaltyPointDetailHistoryDialog } from '../dialog'
+import { detectPeriod, formatPoints, getPeriodRange, groupByMonth } from '@/utils'
 
+type TypeFilter = 'all' | LoyaltyPointHistoryType
+const TYPES: TypeFilter[] = [
+  'all',
+  LoyaltyPointHistoryType.ADD,
+  LoyaltyPointHistoryType.USE,
+  LoyaltyPointHistoryType.REFUND,
+  LoyaltyPointHistoryType.RESERVE,
+]
+const ALL_TYPES = TYPES.filter((t) => t !== 'all') as LoyaltyPointHistoryType[]
+// cộng điểm: tích / hoàn; trừ điểm: dùng / giữ chỗ
+const isGain = (type: string) => type === LoyaltyPointHistoryType.ADD || type === LoyaltyPointHistoryType.REFUND
+
+/** Điểm tích luỹ: số điểm hiện có + lịch sử theo tháng; lọc thời gian và loại (URL, độc lập nhau) */
 export function CustomerLoyaltyPointTabsContent() {
   const { t } = useTranslation(['profile'])
-  const { t: tLoyaltyPoint } = useTranslation('loyaltyPoint')
-  const isMobile = useIsMobile()
+  const { t: tLoyalty } = useTranslation(['loyaltyPoint'])
   const { userInfo } = useUserStore()
   const [searchParams, setSearchParams] = useSearchParams()
-  const [isDetailHistoryOpen, setIsDetailHistoryOpen] = useState(false)
-  const [startDate, setStartDate] = useState<string>(searchParams.get('fromDate') || moment().format('YYYY-MM-DD'))
-  const [endDate, setEndDate] = useState<string>(searchParams.get('toDate') || moment().format('YYYY-MM-DD'))
-  const [history, setHistory] = useState<ILoyaltyPointHistory | null>(null)
+  const [detail, setDetail] = useState<ILoyaltyPointHistory | null>(null)
+
+  // URL cũ có thể mang giờ (YYYY-MM-DD HH:mm:ss) — chỉ lấy phần ngày
+  const defaultRange = getPeriodRange('30d')
+  const range = {
+    fromDate: searchParams.get('fromDate')?.slice(0, 10) || defaultRange.fromDate,
+    toDate: searchParams.get('toDate')?.slice(0, 10) || defaultRange.toDate,
+  }
+  const period = detectPeriod(range)
+  const rawType = searchParams.get('type')
+  const type: TypeFilter = (TYPES as string[]).includes(rawType ?? '') ? (rawType as TypeFilter) : 'all'
   const page = Number(searchParams.get('page')) || 1
-  const size = Number(searchParams.get('size')) || 10
-  const type = searchParams.get('type') || 'all'
-  const { handlePageChange, handlePageSizeChange, setPagination } = usePagination()
 
-  // Sync local state with URL changes (from action)
-  useEffect(() => {
-    const from = searchParams.get('fromDate')
-    const to = searchParams.get('toDate')
-    if (from !== null) setStartDate(from)
-    if (to !== null) setEndDate(to)
-  }, [searchParams])
+  const update = (changes: Record<string, string | null>) =>
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        for (const [k, v] of Object.entries(changes)) {
+          if (v === null) next.delete(k)
+          else next.set(k, v)
+        }
+        return next
+      },
+      { replace: true },
+    )
 
-  // Reset page when filters change
-  useEffect(() => {
-    setPagination(prev => ({
-      ...prev,
-      pageIndex: 1
-    }))
-  }, [startDate, endDate, type, setPagination])
-
-  // Total points hook
-  // Step 7.8: own points from shared-user (the user comes from the JWT).
-  const { data: totalPointsData, isLoading: loadingTotalPoints } = useMyLoyaltyPoints(!!userInfo)
-
-  // Loyalty point history hook
-  const { data: loyaltyPointHistoryData, isLoading: loadingLoyaltyPointHistory } = useMyLoyaltyPointHistory({
+  // Bước 9.7 (7.8): điểm và lịch sử điểm của chính khách đọc từ shared-user
+  // (người dùng lấy từ JWT); route theo slug của trend là route xem hộ cho nhân viên.
+  const { data: totalData } = useMyLoyaltyPoints(!!userInfo)
+  const { data, isLoading } = useMyLoyaltyPointHistory({
     page,
-    size,
+    size: 10,
     sort: 'DESC',
     hasPaging: true,
-    types: type !== 'all' && Object.values(LoyaltyPointHistoryType).includes(type as LoyaltyPointHistoryType)
-      ? [type as LoyaltyPointHistoryType]
-      : [
-        LoyaltyPointHistoryType.ADD,
-        LoyaltyPointHistoryType.USE,
-        LoyaltyPointHistoryType.RESERVE,
-        LoyaltyPointHistoryType.REFUND,
-      ]
-    ,
-    fromDate: startDate || undefined,
-    toDate: endDate || undefined,
-  }, !!userInfo)
-
-
-  const totalPoints = totalPointsData?.totalPoints || 0
-  const loyaltyPointHistory = loyaltyPointHistoryData?.items || []
-
-  const handleDetailHistory = (row: ILoyaltyPointHistory) => {
-    setHistory(row)
-    setIsDetailHistoryOpen(true)
-  }
-
-  // Filter config similar to page.tsx but for loyalty history types
-  const filterConfig = [
-    {
-      id: 'type',
-      label: t('profile.points.type'),
-      options: [
-        { label: t('common.dataTable.all'), value: 'all' },
-        { label: t('profile.points.add'), value: LoyaltyPointHistoryType.ADD },
-        { label: t('profile.points.use'), value: LoyaltyPointHistoryType.USE },
-        { label: t('profile.points.reserve'), value: LoyaltyPointHistoryType.RESERVE },
-        { label: t('profile.points.refund'), value: LoyaltyPointHistoryType.REFUND },
-      ],
-    },
-  ]
-
-  const handleFilterChange = (filterId: string, value: string) => {
-    if (filterId === 'type') {
-      setSearchParams((prev) => {
-        prev.set('type', value)
-        prev.set('page', '1')
-        return prev
-      })
-    }
-  }
-
-  // Coin Summary Cards Component
-  const LoyaltyPointSummaryCards = () => {
-    if (loadingTotalPoints || loadingLoyaltyPointHistory) {
-      return (
-        <div className="mb-6">
-          <div
-            className={`grid ${isMobile ? 'grid-cols-1 gap-3' : 'grid-cols-2 gap-4 lg:grid-cols-3'}`}
-          >
-            {Array(3)
-              .fill(0)
-              .map((_, index) => (
-                <Card key={index} className="shadow-none animate-pulse">
-                  <CardContent className="p-4">
-                    <div className="mb-2 h-4 bg-gray-200 rounded"></div>
-                    <div className="h-8 bg-gray-200 rounded"></div>
-                  </CardContent>
-                </Card>
-              ))}
-          </div>
-        </div>
-      )
-    }
-
-    const summaryItems = [
-      {
-        title: t('profile.totalEarned'),
-        value: totalPoints,
-        icon: TrendingUp,
-        color: 'text-primary',
-        bg: 'bg-primary/10 dark:bg-primary/10',
-        border: 'border-primary/20 dark:border-primary/80',
-        iconBg:
-          'bg-primary/10 text-primary dark:bg-primary/30 dark:text-primary',
-      },
-    ]
-
-    return (
-      <div className="flex flex-col gap-4 mb-6">
-        <div
-          className={`${isMobile ? 'px-3 py-2' : 'px-2 py-4'} bg-primary/10 rounded-md`}
-        >
-          <div className="flex gap-2 justify-between items-center">
-            <Label
-              className={`${isMobile ? 'text-sm' : 'text-lg'} text-primary flex items-center gap-2`}
-            >
-              <span className="p-1 rounded-full text-primary bg-primary/10 dark:bg-primary/10 dark:text-primary">
-                <Tag size={isMobile ? 16 : 18} />
-              </span>
-              {t('profile.points.pointsHistory')}
-            </Label>
-          </div>
-        </div>
-        <div
-          className={`grid ${isMobile ? 'grid-cols-1 gap-3' : 'gap-4'}`}
-        >
-          <PointConversionRule />
-          {summaryItems.map((item, index) => (
-            <Card
-              key={index}
-              className={`border ${item.border} ${item.bg} shadow-none transition-shadow`}
-            >
-              <CardContent className={`${isMobile ? 'p-3' : 'p-4'}`}>
-                <div className="flex justify-between items-center">
-                  <div className="flex-1">
-                    <p
-                      className={`mb-1 text-sm font-bold text-gray-600 dark:text-gray-400 ${isMobile ? 'text-[10px]' : ''}`}
-                    >
-                      {item.title}
-                    </p>
-                    <div
-                      className={`flex items-center gap-1 ${item.color} font-bold ${isMobile ? 'text-lg' : 'text-xl'}`}
-                    >
-                      <span>{formatPoints(Math.abs(item.value))} {tLoyaltyPoint('loyaltyPoint.points')}</span>
-                    </div>
-                  </div>
-                  <div className={`rounded-full p-2 ${item.iconBg}`}>
-                    <item.icon size={isMobile ? 16 : 20} />
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      </div>
-    )
-  }
+    types: type === 'all' ? ALL_TYPES : [type],
+    fromDate: `${range.fromDate} 00:00:00`,
+    toDate: `${range.toDate} 23:59:59`,
+  })
+  const items = data?.items ?? []
+  const totalPages = data?.totalPages ?? 0
+  const typeLabel = (v: TypeFilter) => (v === 'all' ? t('profile.account.common.all') : tLoyalty(`loyaltyPoint.${v}`))
+  const [hidden] = useHideBalance()
+  // "1 point", "2 points": đơn vị theo số ít / số nhiều
+  const amountText = (value: number) =>
+    t('profile.account.wallet.pointCount', { count: Math.abs(value), amount: formatPoints(Math.abs(value)) })
 
   return (
-    <div className="grid grid-cols-1 gap-2 h-full">
-      haha
-      <LoyaltyPointSummaryCards />
-      haha
-      <LoyaltyPointDetailHistoryDialog
-        key={history?.id || 'loyalty-point-dialog'}
-        isOpen={isDetailHistoryOpen}
-        onOpenChange={(open) => {
-          setIsDetailHistoryOpen(open)
-          if (!open) {
-            setHistory(null)
-          }
-        }}
-        onCloseSheet={() => {
-          setIsDetailHistoryOpen(false)
-          setHistory(null)
-        }}
-        history={history}
+    <div className="flex flex-col gap-3">
+      <AccountPageHeader title={t('profile.account.menu.loyaltyPoint')} description={t('profile.account.points.description')} />
+
+      <SummaryStats
+        items={[
+          {
+            label: t('profile.account.points.balance'),
+            // cùng nút "Ẩn số dư" với khối ví
+            value: hidden ? BALANCE_MASK : totalData?.totalPoints === undefined ? '—' : formatPoints(totalData.totalPoints),
+          },
+        ]}
+        note={<PointConversionRule />}
       />
-      <DataTable
-        columns={useLoyaltyPointTransactionColumns()}
-        data={loyaltyPointHistory || []}
-        isLoading={loadingLoyaltyPointHistory}
-        pages={loyaltyPointHistoryData?.totalPages || 0}
-        hiddenDatePicker={true}
-        onPageChange={handlePageChange}
-        onPageSizeChange={handlePageSizeChange}
-        actionOptions={LoyaltyPointAction}
-        filterConfig={filterConfig}
-        onFilterChange={handleFilterChange}
-        onRowClick={handleDetailHistory}
+
+      <FilterBar
+        period={
+          <PeriodFilter
+            period={period}
+            range={range}
+            onChange={(_, r) => update({ fromDate: r.fromDate, toDate: r.toDate, page: '1' })}
+          />
+        }
+      >
+        <FilterChips
+          inline
+          ariaLabel={t('profile.points.type')}
+          value={type}
+          onChange={(v) => update({ type: v === 'all' ? null : v, page: '1' })}
+          options={TYPES.map((v) => ({ value: v, label: typeLabel(v) }))}
+        />
+      </FilterBar>
+
+      <AccountSection>
+        {isLoading ? (
+          <ListSkeleton />
+        ) : items.length === 0 ? (
+          <EmptyState icon={<Star className="h-5 w-5" />} title={t('profile.account.points.empty')} hint={t('profile.account.common.emptyPeriodHint')} />
+        ) : (
+          <>
+            {groupByMonth(items, (h) => h.date || h.createdAt).map((group) => (
+              <TransactionGroup key={group.key} label={t('profile.account.month', { month: group.month })}>
+                {group.items.map((h) => (
+                  <TransactionRow
+                    key={h.id || h.slug}
+                    icon={isGain(h.type) ? 'in' : 'out'}
+                    title={`${typeLabel(h.type as TypeFilter)}${h.orderSlug ? ` · ${h.orderSlug}` : ''}`}
+                    subtitle={moment(h.date || h.createdAt).format('HH:mm DD/MM/YYYY')}
+                    amount={amountText(h.points)}
+                    positive={isGain(h.type)}
+                    meta={t('profile.account.points.left', { points: formatPoints(h.lastPoints) })}
+                    onClick={() => setDetail(h)}
+                  />
+                ))}
+              </TransactionGroup>
+            ))}
+            {totalPages > 1 && (
+              <div className="divider-inset flex items-center justify-between gap-3 px-4 py-2.5 text-sm text-muted-foreground">
+                <span className="tabular-nums">{t('profile.account.orders.page', { page, total: totalPages })}</span>
+                <span className="flex gap-2">
+                  <Button type="button" size="sm" variant="outline" disabled={page <= 1} onClick={() => update({ page: String(page - 1) })}>
+                    {t('profile.account.orders.prev')}
+                  </Button>
+                  <Button type="button" size="sm" variant="outline" disabled={page >= totalPages} onClick={() => update({ page: String(page + 1) })}>
+                    {t('profile.account.orders.next')}
+                  </Button>
+                </span>
+              </div>
+            )}
+          </>
+        )}
+      </AccountSection>
+
+      <LoyaltyPointDetailHistoryDialog
+        key={detail?.id}
+        isOpen={!!detail}
+        onOpenChange={(open) => !open && setDetail(null)}
+        onCloseSheet={() => setDetail(null)}
+        history={detail}
       />
     </div>
   )

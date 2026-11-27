@@ -1,6 +1,6 @@
 import { memo, useMemo } from 'react'
 import { NavLink } from 'react-router-dom'
-import { Gift, Home, ShoppingCart, SquareMenu } from 'lucide-react'
+import { Gift, Home, ShoppingCart, SquareMenu, User } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib'
 import { ROUTE } from '@/constants'
@@ -16,7 +16,7 @@ export const BottomBarStatic = memo(function BottomBarStatic() {
     )
 
     const tabBase =
-        'inline-flex flex-col items-center justify-center gap-2 whitespace-nowrap rounded-full py-2 px-4 transition-all duration-300'
+        'inline-flex flex-col items-center justify-center gap-2 whitespace-nowrap rounded-full py-2 px-2 transition-all duration-300'
     const iconBase =
         'flex items-center justify-center w-8 h-8 rounded-full transition-all duration-300'
     const iconActive = 'text-primary'
@@ -32,7 +32,7 @@ export const BottomBarStatic = memo(function BottomBarStatic() {
                 'pb-[env(safe-area-inset-bottom)]',
             )}
         >
-            <div className="grid grid-cols-4 items-center justify-items-center h-20">
+            <div className="grid grid-cols-5 items-center justify-items-center h-20">
                 {/* Home */}
                 <NavLink
                     to={ROUTE.HOME}
@@ -110,6 +110,24 @@ export const BottomBarStatic = memo(function BottomBarStatic() {
                                 className={cn('text-[0.7rem] leading-none', isActive ? textActive : textInactive)}
                             >
                                 {t('bottombar.giftCard')}
+                            </span>
+                        </>
+                    )}
+                </NavLink>
+                {/* Account */}
+                <NavLink
+                    to={ROUTE.CLIENT_PROFILE}
+                    className={({ isActive }) => cn(tabBase, isActive && textActive)}
+                >
+                    {({ isActive }) => (
+                        <>
+                            <div className={cn(iconBase, isActive ? iconActive : iconInactive)}>
+                                <User className="w-5 h-5" />
+                            </div>
+                            <span
+                                className={cn('text-[0.7rem] leading-none', isActive ? textActive : textInactive)}
+                            >
+                                {t('bottombar.account')}
                             </span>
                         </>
                     )}

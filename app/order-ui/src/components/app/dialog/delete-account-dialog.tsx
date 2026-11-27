@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Trash2, AlertTriangle, ChevronDown, ChevronUp, CalendarClock } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
@@ -21,7 +21,8 @@ import { useDeleteAccount, useSessionCleanup } from '@/hooks'
 import { showToast } from '@/utils'
 import type { IDeleteAccountRequest } from '@/types'
 
-export default function DeleteAccountDialog() {
+/** `trigger`: nút mở tuỳ biến (thay nút mặc định) */
+export default function DeleteAccountDialog({ trigger }: { trigger?: ReactNode } = {}) {
   const { t } = useTranslation('profile')
   const [isOpen, setIsOpen] = useState(false)
   const [confirmText, setConfirmText] = useState('')
@@ -76,6 +77,9 @@ export default function DeleteAccountDialog() {
       else setIsOpen(true)
     }}>
       <DialogTrigger asChild>
+        {trigger ? (
+          trigger
+        ) : (
         <Button
           variant="destructive"
           size="sm"
@@ -84,6 +88,7 @@ export default function DeleteAccountDialog() {
           <Trash2 className="h-4 w-4" />
           {t('profile.deleteAccount.title')}
         </Button>
+        )}
       </DialogTrigger>
       <DialogContent className="flex max-h-[85dvh] flex-col gap-0 overflow-hidden rounded-lg sm:max-w-[28rem]">
         <DialogHeader>

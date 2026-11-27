@@ -33,14 +33,21 @@ export const useExportExcel = () => {
   })
 }
 
-export const useGetCardOrdersInfinite = ({ pageSize = 10 }) => {
+export const useGetCardOrdersInfinite = ({
+  pageSize = 10,
+  initialRange,
+}: {
+  pageSize?: number
+  /** khoảng ngày ban đầu (YYYY-MM-DD); mặc định tháng hiện tại như trước */
+  initialRange?: { fromDate: string; toDate: string }
+}) => {
   const today = moment()
   const { userInfo } = useUserStore()
 
   const [filters, setFilters] = useState<UseCardOrdersFilters>({
     status: CardOrderStatus.ALL,
-    fromDate: today.startOf('month').format('YYYY-MM-DD'),
-    toDate: today.endOf('month').format('YYYY-MM-DD'),
+    fromDate: initialRange?.fromDate ?? today.startOf('month').format('YYYY-MM-DD'),
+    toDate: initialRange?.toDate ?? today.endOf('month').format('YYYY-MM-DD'),
     customerSlug: userInfo!.slug,
   })
 

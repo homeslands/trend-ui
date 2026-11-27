@@ -35,6 +35,7 @@ import {
   getPaymentStatusLabel,
   getGiftCardTypeLabel,
   getGiftCardOrderStatusLabel,
+  showToast,
 } from '@/utils'
 import { NavLink } from 'react-router-dom'
 
@@ -49,13 +50,18 @@ export function GiftCardOrderDetailsSheet({
   onOpenChange,
   cardOrder,
 }: GiftCardOrderDetailsSheetProps) {
-  const { t } = useTranslation(['profile'])
+  const { t } = useTranslation(['profile', 'toast'])
   const isMobile = useIsMobile()
 
   if (!cardOrder) return null
 
   const copyToClipboard = async (text: string, _label: string) => {
-    await navigator.clipboard.writeText(text)
+    try {
+      await navigator.clipboard.writeText(text)
+    } catch {
+      return
+    }
+    showToast(t('toast.copyCodeSuccess', { ns: 'toast' }))
   }
 
   // const getStatusIcon = (status: string) => {
@@ -109,7 +115,7 @@ export function GiftCardOrderDetailsSheet({
         <div className="flex h-full flex-col">
           {/* Header */}
           <SheetHeader
-            className={`border-b bg-gradient-to-r from-purple-50 to-pink-50 ${isMobile ? 'p-4' : 'p-6'} dark:from-purple-950/20 dark:to-pink-950/20`}
+            className={`border-b bg-card ${isMobile ? 'p-4' : 'p-6'}`}
           >
             {/* <div className="flex items-center gap-3"> */}
             {/* {getStatusIcon(cardOrder.status)} */}
@@ -317,9 +323,9 @@ export function GiftCardOrderDetailsSheet({
                               <div className="flex items-center gap-2">
                                 <User className="h-4 w-4 text-green-500" />
                                 <span className="font-semibold">
-                                  {recipient.name !== 'null null'
+                                  {recipient.name?.trim() && !/^(null|undefined)( (null|undefined))?$/.test(recipient.name.trim())
                                     ? recipient.name
-                                    : t('profile.cardOrder.noName')}
+                                    : t('profile.account.common.empty')}
                                 </span>
                               </div>
                               <Badge variant="outline">
