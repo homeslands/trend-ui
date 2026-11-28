@@ -29,7 +29,7 @@ vi.mock('@/hooks', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks')>()),
   useGetPointPaymentQr: () => previewState.current,
   usePayPointPaymentQr: () => payMock,
-  useGetUserBalance: () => ({
+  useGetMyBalance: () => ({
     data: balanceState.points == null ? undefined : { result: { points: balanceState.points } },
     refetch: refetchBalance,
     isFetching: balanceState.isFetching,

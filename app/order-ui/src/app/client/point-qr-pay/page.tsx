@@ -6,7 +6,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
 import { INSUFFICIENT_BALANCE_ERROR, Role, ROUTE } from '@/constants'
-import { useGetPointPaymentQr, useGetUserBalance, usePayPointPaymentQr } from '@/hooks'
+import { useGetMyBalance, useGetPointPaymentQr, usePayPointPaymentQr } from '@/hooks'
 import { useUserStore } from '@/stores'
 import { Button } from '@/components/ui'
 import { IPointPaymentQr } from '@/types'
@@ -59,10 +59,7 @@ export default function PointQrPayPage() {
     data: balanceData,
     refetch: refetchBalance,
     isFetching: isFetchingBalance,
-  } = useGetUserBalance(
-    userInfo?.slug,
-    isCustomer && !!userInfo?.slug,
-  )
+  } = useGetMyBalance(isCustomer && !!userInfo?.slug)
   const { mutate: pay, isPending: isPaying } = usePayPointPaymentQr()
   const { outcome, order } = usePointQrOrderPolling(paidOrderSlug, phase === 'confirming')
 
