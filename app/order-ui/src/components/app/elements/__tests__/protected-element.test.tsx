@@ -10,6 +10,13 @@ import ProtectedElement from '../protected-element'
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (k: string) => k }),
 }))
+// Bản tách: quyền đọc từ GET {trend}/auth/scope (usePermissionsStatus), không từ
+// userInfo.role. Giống bản mono ở đây: không có quyền nào, đã lấy xong.
+vi.mock('@/hooks/use-permissions', () => ({
+  usePermissionsStatus: () => ({ permissions: [], isLoading: false }),
+  usePermissions: () => [],
+  useHasPermission: () => false,
+}))
 
 const BE_FORMAT = 'ddd MMM DD YYYY HH:mm:ss [GMT]ZZ'
 

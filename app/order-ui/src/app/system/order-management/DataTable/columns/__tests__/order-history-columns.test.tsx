@@ -25,6 +25,8 @@ const authorityGroup = { data: { result: [] } }
 vi.mock('@/hooks', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks')>()),
   useGetAuthorityGroup: () => authorityGroup,
+  // Bản tách: quyền đọc từ GET {trend}/auth/scope (usePermissions), không từ userInfo.role
+  usePermissions: () => [],
   useExportPayment: () => mutation,
   useExportOrderInvoice: () => mutation,
   useReprintFailedInvoicePrinterJobs: () => mutation,

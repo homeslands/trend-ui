@@ -4,7 +4,7 @@ import { useAuthStore } from '@/stores/auth.store'
 import { useCurrentUrlStore } from '@/stores/current-url.store'
 import { useUserStore } from '@/stores/user.store'
 import { IApiResponse, IRefreshTokenResponse } from '@/types'
-import { baseURL, ROUTE } from '@/constants'
+import { authURL, ROUTE } from '@/constants'
 import { Capacitor } from '@capacitor/core'
 import { unregisterDeviceToken } from '@/api/notification'
 import { tokenRegistrationQueue } from '@/services/token-registration-queue'
@@ -112,10 +112,13 @@ const doRefresh = async (): Promise<RefreshResult> => {
   const sentRefreshToken = auth.refreshToken
   auth.setIsRefreshing(true)
   try {
-    // axios trần, không qua instance để tránh vòng interceptor
+    // axios trần, không qua instance để tránh vòng interceptor.
+    // Bước 9.7: refresh token do shared-user (identity) phát hành và gia hạn;
+    // trend không còn route /auth/refresh (404 ở đó bị coi là phiên hỏng ⇒
+    // đăng xuất). Request gốc gãy ở client nào thì cũng refresh ở đây.
     const response: AxiosResponse<IApiResponse<IRefreshTokenResponse>> =
       await axios.post(
-        `${baseURL}/auth/refresh`,
+        `${authURL}/auth/refresh`,
         { refreshToken: sentRefreshToken, accessToken: auth.token },
         { timeout: REFRESH_TIMEOUT_MS },
       )
