@@ -21,8 +21,8 @@ vi.mock('react-i18next', () => ({
 vi.mock('@/hooks', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks')>()),
   useMediaQuery: () => true,
-  useLoyaltyPoints: () => ({ data: { totalPoints: 340 }, isLoading: false }),
-  useLoyaltyPointHistory: (q: unknown) => {
+  useMyLoyaltyPoints: () => ({ data: { totalPoints: 340 }, isLoading: false }),
+  useMyLoyaltyPointHistory: (q: unknown) => {
     historySpy(q)
     return { data: { items: items.current, totalPages: 1 }, isLoading: false }
   },

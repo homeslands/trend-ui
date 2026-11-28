@@ -3,8 +3,8 @@ import { useQuery } from '@tanstack/react-query'
 
 import { getUserGiftCards } from '@/api'
 import { GiftCardUsageStatus } from '@/constants'
-import { useGetUserBalance } from '@/hooks/use-balance'
-import { useLoyaltyPoints } from '@/hooks/use-loyalty-point'
+import { useGetMyBalance } from '@/hooks/use-balance'
+import { useMyLoyaltyPoints } from '@/hooks/use-loyalty-point'
 
 /** Số thẻ quà của khách (`total` của danh sách, lấy 1 dòng); không truyền `status` = mọi thẻ */
 export const useGiftCardCount = (
@@ -30,8 +30,11 @@ export const useAvailableGiftCardCount = (customerSlug?: string): number | undef
 
 /** Số dư hiển thị ở khối "Ví" của khu Tài khoản */
 export const useAccountWallet = (userSlug?: string) => {
-  const { data: balanceData } = useGetUserBalance(userSlug)
-  const { data: pointsData } = useLoyaltyPoints(userSlug ?? '')
+  // Bước 9.7 (7.8): ví và điểm của chính khách đọc từ shared-user (người dùng
+  // lấy từ JWT); GET {trend}/balance và /accumulated-point/user/:slug/points là
+  // route xem hộ cho nhân viên. `userSlug` vẫn dùng cho số thẻ quà (trend).
+  const { data: balanceData } = useGetMyBalance(!!userSlug)
+  const { data: pointsData } = useMyLoyaltyPoints(!!userSlug)
   const giftCards = useAvailableGiftCardCount(userSlug)
   // chưa có dữ liệu → undefined (giao diện hiện "—"), không hiện "0 xu" giả
   return {

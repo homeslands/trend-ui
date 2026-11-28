@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom'
 
 import ProfileLayout from '@/app/client/profile/layout'
 import { showToast } from '@/utils'
+import { getProfile } from '@/api'
 
 const { userState } = vi.hoisted(() => ({
   userState: {
@@ -40,6 +41,11 @@ vi.mock('@/utils', async (importOriginal) => ({
   showToast: vi.fn(),
 }))
 
+// Bước 9.7 (6.14): tải ảnh xong thì đọc lại hồ sơ của trend
+vi.mock('@/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api')>()),
+  getProfile: vi.fn(() => Promise.resolve({ result: {} })),
+}))
 vi.mock('@/stores', () => ({
   useUserStore: () => ({ userInfo: userState.userInfo, setUserInfo: vi.fn() }),
 }))
@@ -72,5 +78,6 @@ describe('ProfileLayout name line', () => {
     const input = document.getElementById('profile-picture-upload') as HTMLInputElement
     fireEvent.change(input, { target: { files: [new File(['x'], 'a.png', { type: 'image/png' })] } })
     expect(showToast).toHaveBeenCalledWith('toast:toast.uploadProfilePictureSuccess')
+    expect(getProfile).toHaveBeenCalled()
   })
 })

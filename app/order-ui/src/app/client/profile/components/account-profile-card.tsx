@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { User } from 'lucide-react'
 
 import { ProfilePicture } from '@/components/app/avatar'
+import { getProfile } from '@/api'
 import { publicFileURL } from '@/constants'
 import { useUploadProfilePicture } from '@/hooks'
 import { useUserStore } from '@/stores'
@@ -17,9 +18,14 @@ export function AccountProfileCard({ action }: { action?: ReactNode }) {
 
   const handleUpload = (file: File) => {
     uploadProfilePicture(file, {
-      onSuccess: (data) => {
+      onSuccess: () => {
         showToast(t('toast.uploadProfilePictureSuccess', { ns: 'toast' }))
-        setUserInfo(data.result)
+        // Bước 9.7 (6.14): response tải ảnh là hồ sơ của shared-user (không có
+        // chi nhánh, vai trò của shared-user); store giữ hồ sơ của trend nên
+        // đọc lại hồ sơ thay vì ghi response vào store.
+        getProfile().then((profile) => {
+          setUserInfo(profile.result)
+        })
       },
     })
   }

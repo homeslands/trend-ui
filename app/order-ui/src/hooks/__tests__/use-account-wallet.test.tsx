@@ -13,8 +13,8 @@ const { balance, loyalty } = vi.hoisted(() => ({
   balance: { current: undefined as unknown },
   loyalty: { current: undefined as unknown },
 }))
-vi.mock('@/hooks/use-balance', () => ({ useGetUserBalance: () => ({ data: balance.current }) }))
-vi.mock('@/hooks/use-loyalty-point', () => ({ useLoyaltyPoints: () => ({ data: loyalty.current }) }))
+vi.mock('@/hooks/use-balance', () => ({ useGetMyBalance: () => ({ data: balance.current }) }))
+vi.mock('@/hooks/use-loyalty-point', () => ({ useMyLoyaltyPoints: () => ({ data: loyalty.current }) }))
 
 // một client cho mỗi test (tạo trong wrapper sẽ ra client mới mỗi lần render)
 let client: QueryClient
