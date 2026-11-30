@@ -254,6 +254,7 @@
       "runNote4": "Khách chưa được phát thưởng trong năm nay sẽ bị bỏ qua. Việc phát thưởng do lịch tự động lúc 1h sáng đảm nhiệm, không chạy tay được.",
       "runConfirm": "Gửi ngay",
       "runSuccess": "Đã gửi lời chúc sinh nhật. Hệ thống đang xử lý danh sách khách sinh nhật hôm nay."
-    }
+    },
+    "createForOrder": "Tạo tài khoản khách"
   }
 }

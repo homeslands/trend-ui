@@ -5,12 +5,12 @@ description: Trigger when creating API services, handling requests/responses, ad
 
 # API & Service Layer Convention
 
-This project uses **Axios** via `src/utils/http.unified.ts` and **TanStack Query** for server state.
+This project uses **Axios** via `src/utils/http.ts` and **TanStack Query** for server state.
 
 ## HTTP Client
 
 **Always import via `@/utils`** — the `http` client is exported from `src/utils/http.ts`.
-Note: `src/utils/http.unified.ts` is the commented-out legacy file — do **not** use it.
+Token refresh lives in `src/utils/auth-refresh.ts` (`refreshSession()`, single-flight) — used by the `http` interceptors; do **not** call the refresh endpoint yourself.
 
 The client:
 - Attaches Bearer token from `useAuthStore` automatically
@@ -195,10 +195,10 @@ export const useGetChefOrders = () => {
 
 | ❌ Don't | ✅ Do |
 | --- | --- |
-| Import `useAuthStore` in `src/api/` | Token is injected by `http.unified.ts` automatically |
+| Import `useAuthStore` in `src/api/` | Token is injected by `src/utils/http.ts` automatically |
 | Add `Authorization` header manually | The interceptor handles it |
 | Call API functions directly in components | Always use a React Query hook from `src/hooks/` |
 | Create new axios instances | Use the exported `http` from `@/utils` |
 | Return `response` directly | Return `response.data` |
 | Define query keys inline as strings | Use `QUERYKEY.*` from `src/constants/query.ts` |
-| Use `http.unified.ts` (legacy, commented-out) | Use `http` from `@/utils` (exports `src/utils/http.ts`) |
+| Call `/auth/refresh` or write your own refresh logic | Rely on `refreshSession()` in `src/utils/auth-refresh.ts` (used by `http`) |

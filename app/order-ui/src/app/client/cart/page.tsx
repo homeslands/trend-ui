@@ -5,8 +5,7 @@ import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 
 import { DeleteAllCartDialog } from '@/components/app/dialog'
-import { OrderNoteInput } from '@/components/app/input'
-import { VoucherListSheet } from '@/components/app/sheet'
+import { CartOrderNoteRow } from '@/components/app/input'
 import { Button } from '@/components/ui'
 import { OrderFlowStep, useOrderFlowStore } from '@/stores'
 import { IOrderItem, OrderTypeEnum } from '@/types'
@@ -17,6 +16,7 @@ import {
   CartErrorBoundary,
   CartItemRow,
   CartSummary,
+  CartVoucherRow,
   FulfillmentFields,
   OrderTypeTabs,
 } from './components'
@@ -94,6 +94,8 @@ function CartPageContent() {
     [removeWithUndo, undo, t],
   )
 
+  const itemCount = cart?.orderItems.reduce((sum, item) => sum + item.quantity, 0) ?? 0
+
   // Món giá tự nhập không cộng dồn được với voucher (giữ nguyên quy tắc của trang cũ:
   // toàn bộ khối voucher bị ẩn khi giỏ có món như vậy).
   const hasCustomPriceItems = cart?.orderItems.some((item) => item.isCustomPrice) ?? false
@@ -120,10 +122,7 @@ function CartPageContent() {
       <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start lg:gap-5">
         <div className="flex flex-col gap-3 min-w-0">
           <section className={SECTION_CLASS}>
-            <div className="flex gap-2 justify-between items-center mb-3">
-              <h2 className={SECTION_TITLE_CLASS}>{t('menu.fulfillmentTitle')}</h2>
-              <DeleteAllCartDialog />
-            </div>
+            <h2 className={`mb-3 ${SECTION_TITLE_CLASS}`}>{t('menu.fulfillmentTitle')}</h2>
             <OrderTypeTabs />
             <div className="mt-3">
               <FulfillmentFields />
@@ -133,13 +132,21 @@ function CartPageContent() {
                 hiện cho đơn tại bàn và để màu phụ, vì việc "chưa chọn bàn" đã có blocker
                 riêng ngay trên nút đặt hàng. */}
             {cart?.type === OrderTypeEnum.AT_TABLE && (
-              <p className="mt-2 text-xs italic text-muted-foreground">
+              <p className="mt-2 text-xs text-muted-foreground">
                 {t('order.selectTableNote')}
               </p>
             )}
           </section>
 
-          <div className="flex flex-col gap-2.5">
+          {/* Một khung cho cả danh sách món: đầu khung có "Xoá tất cả" dạng chữ, cuối khung là
+              ghi chú cho cả đơn (thu gọn một dòng). Voucher chuyển sang khung tổng tiền. */}
+          <section aria-labelledby="cart-items-title" className="overflow-hidden bg-white rounded-md border dark:bg-transparent">
+            <div className="flex gap-2 justify-between items-center px-4 pt-2 pb-1">
+              <h2 id="cart-items-title" className={SECTION_TITLE_CLASS}>
+                {t('menu.cartItemsTitle')} · {itemCount}
+              </h2>
+              <DeleteAllCartDialog triggerVariant="link" />
+            </div>
             {cart?.orderItems.map((item) => (
               <CartItemRow
                 key={item.id}
@@ -149,19 +156,10 @@ function CartPageContent() {
                 onRemove={handleRemove}
               />
             ))}
-          </div>
-
-          <section className={SECTION_CLASS}>
-            <h2 className={`mb-2 ${SECTION_TITLE_CLASS}`}>{t('order.note')}</h2>
-            <OrderNoteInput order={cart} />
+            <div className="px-1 py-1 border-t">
+              <CartOrderNoteRow note={cart?.description ?? ''} />
+            </div>
           </section>
-
-          {!hasCustomPriceItems && (
-            <section className={SECTION_CLASS}>
-              <h2 className={`mb-2 ${SECTION_TITLE_CLASS}`}>{t('order.voucher')}</h2>
-              <VoucherListSheet />
-            </section>
-          )}
         </div>
 
         {/* `contents` (mobile) làm div này KHÔNG sinh hộp, nên CartSummary và CartActions
@@ -171,9 +169,13 @@ function CartPageContent() {
             (hoặc một wrapper vừa khít) thì nó chỉ "dính" ở đúng vài trăm pixel cuối trang
             — tức là mất hẳn thanh đặt hàng luôn hiện của bản cũ.
             Từ `lg` trở lên, `lg:flex` ghi đè `contents`: hai khối gộp lại thành cột phải
-            dính theo `lg:sticky lg:top-20` (CartActions tự tắt nền/viền/sticky ở `lg`). */}
-        <div className="contents lg:sticky lg:top-20 lg:flex lg:min-w-0 lg:flex-col lg:gap-3">
-          <CartSummary pricing={pricing} />
+            dính theo `lg:sticky lg:top-20`; ở `lg` CartActions tắt sticky và vẽ phần đáy
+            của cùng một khung với CartSummary (dòng voucher → các dòng tiền → nút đặt hàng). */}
+        <div className="contents lg:sticky lg:top-20 lg:flex lg:min-w-0 lg:flex-col">
+          <CartSummary
+            pricing={pricing}
+            voucherSlot={hasCustomPriceItems ? undefined : <CartVoucherRow />}
+          />
           <CartActions pricing={pricing} blockers={blockers} />
         </div>
       </div>

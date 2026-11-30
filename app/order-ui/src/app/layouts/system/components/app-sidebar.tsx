@@ -33,7 +33,8 @@ import { sidebarRoutes } from '@/router/routes'
 import { Logo } from '@/assets/images'
 import { cn } from '@/lib'
 import { NotificationMessageCode, ROUTE } from '@/constants'
-import { useNotification, usePagination, usePermissions } from '@/hooks';
+import { useHasAuthority, useNotification, usePagination, usePermissions } from '@/hooks';
+import { TODAY_MENU_AUTHORITY } from '@/constants/sidebar-permission';
 
 export function AppSidebar() {
   const { t } = useTranslation('sidebar')
@@ -42,6 +43,7 @@ export function AppSidebar() {
   const { state, toggleSidebar } = useSidebar()
   const permissions = usePermissions()
   const { pagination } = usePagination()
+  const hasTodayMenuAuthority = useHasAuthority(TODAY_MENU_AUTHORITY)
   const {
     data: notificationsData
   } = useNotification({
@@ -106,9 +108,12 @@ export function AppSidebar() {
   const filteredRoutes = useMemo(() => {
     return updatedRoutes.filter((route) => {
       // Check if route has permission and user has that permission
-      return route?.permission && permissions.includes(route.permission)
+      if (!route?.permission || !permissions.includes(route.permission)) return false
+      // Route có `authority`: cần thêm quyền con tương ứng (hiện chỉ có VIEW_TODAY_MENU)
+      if (route.authority) return route.authority === TODAY_MENU_AUTHORITY && hasTodayMenuAuthority
+      return true
     })
-  }, [updatedRoutes, permissions])
+  }, [updatedRoutes, permissions, hasTodayMenuAuthority])
 
   return (
     <Sidebar

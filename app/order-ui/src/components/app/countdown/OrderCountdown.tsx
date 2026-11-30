@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import moment from 'moment'
 import { useTranslation } from 'react-i18next'
+import { Clock } from 'lucide-react'
 
 import { useIsMobile } from '@/hooks'
 import { usePaymentMethodStore } from '@/stores'
@@ -8,9 +9,12 @@ import { usePaymentMethodStore } from '@/stores'
 interface OrderCountdownProps {
     createdAt: string | undefined
     setIsExpired: (value: boolean) => void
+    // 'floating' (mặc định): khung nổi kéo thả như cũ. 'inline': nhãn gọn nằm trong dòng tiêu
+    // (màn thanh toán nhân viên — khung nổi ở góc phải đè lên nút "Soát thông tin màn khách").
+    variant?: 'floating' | 'inline'
 }
 
-export default function OrderCountdown({ createdAt, setIsExpired }: OrderCountdownProps) {
+export default function OrderCountdown({ createdAt, setIsExpired, variant = 'floating' }: OrderCountdownProps) {
     const { t } = useTranslation('menu')
     const [timeRemainingInSec, setTimeRemainingInSec] = useState<number>(0)
     const [minutes, setMinutes] = useState(Math.floor(timeRemainingInSec / 60))
@@ -79,6 +83,18 @@ export default function OrderCountdown({ createdAt, setIsExpired }: OrderCountdo
     const handleDragEnd = () => {
         setIsDragging(false)
         document.body.style.overflow = 'auto'
+    }
+
+    if (variant === 'inline') {
+        return (
+            <span
+                role="timer"
+                className="inline-flex gap-1.5 items-center px-3 h-9 text-sm font-semibold text-orange-800 whitespace-nowrap bg-orange-50 rounded-lg tabular-nums dark:bg-orange-950 dark:text-orange-200"
+            >
+                <Clock className="w-4 h-4" aria-hidden="true" />
+                {t('paymentMethod.timeRemaining')}{minutes}:{seconds < 10 ? `0${seconds}` : seconds}
+            </span>
+        )
     }
 
     return (

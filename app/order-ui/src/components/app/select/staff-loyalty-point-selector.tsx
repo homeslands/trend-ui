@@ -2,7 +2,7 @@ import { useEffect, useState } from "react"
 import { Coins } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
-import { Badge, Label, Switch } from "@/components/ui"
+import { Button, Label, Switch } from "@/components/ui"
 import { useApplyLoyaltyPoint, useCancelReservationForOrder, useLoyaltyPoints } from "@/hooks"
 import { LoyaltyPointInput } from "../input"
 
@@ -25,6 +25,7 @@ export default function StaffLoyaltyPointSelector({ usedPoints, orderSlug, owner
     const maxUsablePoints = Math.min(totalPoints, baseOrderTotal)
 
     const [useAllPoints, setUseAllPoints] = useState(false)
+    const [isExpanded, setIsExpanded] = useState(false)
     const [pointsInput, setPointsInput] = useState(usedPoints)
     const { mutate: applyLoyaltyPoint } = useApplyLoyaltyPoint()
     const { mutate: cancelReservationForOrder } = useCancelReservationForOrder()
@@ -61,25 +62,56 @@ export default function StaffLoyaltyPointSelector({ usedPoints, orderSlug, owner
         }
     }
 
-    return <div>
-        <div className="flex flex-col gap-2 mt-6 w-full rounded-md border bg-background">
-            <div className="flex flex-col gap-1 p-4 bg-muted">
-                <Label className="text-md">{t('loyaltyPoint.title')}</Label>
-                <div className="flex flex-col gap-2">
-                    <div className="flex gap-2 items-center">
-                        <Badge className="text-xs">
-                            <Coins className="mr-1 w-3 h-3" />
-                            {t('loyaltyPoint.youHavePoints', { points: totalPoints.toLocaleString() })}
-                        </Badge>
-                    </div>
-                    {maxUsablePoints < totalPoints && (
-                        <p className="text-xs text-muted-foreground">
-                            {t('loyaltyPoint.maximumCanBeUsed')}
-                        </p>
-                    )}
-                </div>
+    const handleCancelUsedPoints = () => {
+        cancelReservationForOrder(orderSlug, {
+            onSuccess: () => {
+                onSuccess()
+            }
+        })
+        setUseAllPoints(false)
+        setPointsInput(0)
+        setError(null)
+    }
+
+    // Một dòng gọn trong khung thanh toán: "Điểm tích lũy · khách có N điểm [Dùng điểm]".
+    // Bấm mới mở phần nhập điểm — phần lớn đơn không dùng điểm nên không chiếm chỗ.
+    return <div className="flex flex-col gap-3 px-5 py-3">
+        <div className="flex gap-2.5 items-center">
+            <Coins className="w-[18px] h-[18px] shrink-0 text-primary" aria-hidden="true" />
+            <div className="flex flex-col flex-1 min-w-0 leading-tight">
+                <span className="text-sm">{t('loyaltyPoint.title')}</span>
+                <span className="text-xs text-muted-foreground">
+                    {usedPoints > 0
+                        ? t('loyaltyPoint.usedPointsShort', { points: usedPoints.toLocaleString() })
+                        : t('loyaltyPoint.youHavePoints', { points: totalPoints.toLocaleString() })}
+                </span>
             </div>
-            <div className="p-4 space-y-4">
+            {usedPoints > 0 ? (
+                <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={handleCancelUsedPoints}>
+                    {t('loyaltyPoint.removeUsedPoints')}
+                </Button>
+            ) : (
+                totalPoints > 0 && (
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        aria-expanded={isExpanded}
+                        className="font-semibold border-primary text-primary hover:text-primary"
+                        onClick={() => setIsExpanded((prev) => !prev)}
+                    >
+                        {isExpanded ? t('loyaltyPoint.collapse') : t('loyaltyPoint.usePoints')}
+                    </Button>
+                )
+            )}
+        </div>
+
+        {isExpanded && usedPoints === 0 && (
+            <div className="space-y-3">
+                {maxUsablePoints < totalPoints && (
+                    <p className="text-xs text-muted-foreground">
+                        {t('loyaltyPoint.maximumCanBeUsed')}
+                    </p>
+                )}
                 {/* Use All Points Switch */}
                 <div className="flex justify-between items-center">
                     <Label htmlFor="use-all-switch" className="text-sm font-medium">
@@ -118,20 +150,7 @@ export default function StaffLoyaltyPointSelector({ usedPoints, orderSlug, owner
                     </>
                 )}
             </div>
-
-            {/* Real-time Calculation */}
-            {usedPoints > 0 && (
-                <div className="p-4 space-y-2 rounded-lg bg-muted">
-                    <div className="flex justify-between text-sm">
-                        <span>{t('loyaltyPoint.discountAmount')}</span>
-                        <span className="font-medium text-green-500">-{usedPoints.toLocaleString()}đ</span>
-                    </div>
-                    <div className="flex justify-between pt-2 text-sm font-bold border-t">
-                        <span>{t('loyaltyPoint.newTotal')}</span>
-                        <span className="text-lg font-bold text-primary">{(total).toLocaleString()}đ</span>
-                    </div>
-                </div>
-            )}
-        </div>
+        )}
+        {/* Số điểm đã trừ hiện ở phần tổng tiền phía trên (dòng "Điểm tích lũy −…"), không lặp ở đây */}
     </div>
 }

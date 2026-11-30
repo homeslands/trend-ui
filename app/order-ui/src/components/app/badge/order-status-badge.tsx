@@ -3,12 +3,14 @@ import { useTranslation } from 'react-i18next'
 
 import { IOrder, OrderStatus } from '@/types'
 import { paymentStatus } from '@/constants'
+import { cn } from '@/lib/utils'
 
 interface IOrderStatusBadgeProps {
   order: IOrder | undefined
+  className?: string
 }
 
-export default function OrderStatusBadge({ order }: IOrderStatusBadgeProps) {
+export default function OrderStatusBadge({ order, className }: IOrderStatusBadgeProps) {
   const { t } = useTranslation(['menu'])
 
   const getBadgeColor = (status: OrderStatus) => {
@@ -75,9 +77,11 @@ export default function OrderStatusBadge({ order }: IOrderStatusBadgeProps) {
 
   return (
     <span
-      className={`inline-flex justify-center items-center gap-1 w-fit min-w-32 px-3 py-1 text-center text-[0.7rem] ${getBadgeColor(
-        status,
-      )} rounded-full`}
+      className={cn(
+        'inline-flex justify-center items-center gap-1 w-fit min-w-32 px-3 py-1 text-center text-[0.7rem] rounded-full',
+        getBadgeColor(status),
+        className,
+      )}
     >
       {/* {getBadgeIcon(status)} */}
       {order && getBadgeText(order)}

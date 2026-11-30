@@ -1,7 +1,8 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { IAuthStore, AuthState } from '@/types'
-import moment from 'moment'
+import { parseServerTime } from '@/utils/parse-server-time'
+import { serverNow } from '@/utils/server-clock'
 
 export const useAuthStore = create<IAuthStore>()(
   persist(
@@ -20,38 +21,13 @@ export const useAuthStore = create<IAuthStore>()(
           if (!token || !expireTime || !refreshToken || !expireTimeRefreshToken)
             return false
 
-          // ⚠️ Validate data trước khi parse với moment
-          if (typeof expireTime !== 'string' || typeof expireTimeRefreshToken !== 'string') {
-            // eslint-disable-next-line no-console
-            console.error('❌ Invalid token expire time format')
-            return false
-          }
+          const tokenExpiresAt = parseServerTime(expireTime)
+          const refreshExpiresAt = parseServerTime(expireTimeRefreshToken)
+          if (!tokenExpiresAt || !refreshExpiresAt) return false
 
-          const now = moment()
-          const tokenExpiresAt = moment(expireTime)
-          const refreshExpiresAt = moment(expireTimeRefreshToken)
-
-          // Kiểm tra moment parse có valid không
-          if (!tokenExpiresAt.isValid() || !refreshExpiresAt.isValid()) {
-            // eslint-disable-next-line no-console
-            console.error('❌ Invalid date in token expiration')
-            return false
-          }
-
-          // Nếu refresh token đã hết hạn thì chắc chắn not authenticated
-          if (now.isAfter(refreshExpiresAt)) {
-            return false
-          }
-
-          // Nếu access token vẫn còn hạn thì OK
-          if (now.isBefore(tokenExpiresAt)) {
-            return true
-          }
-
-          // Nếu access token hết hạn nhưng refresh token còn hạn
-          // Chỉ return true nếu không đang trong quá trình refresh
-          // Điều này tránh race condition
-          return !get().isRefreshing
+          // Còn đăng nhập khi refresh token chưa hết hạn (so theo giờ server),
+          // không phụ thuộc access token hay trạng thái đang refresh
+          return serverNow() <= refreshExpiresAt.valueOf()
         } catch (error) {
           // eslint-disable-next-line no-console
           console.error('❌ Error checking authentication:', error)
@@ -68,32 +44,13 @@ export const useAuthStore = create<IAuthStore>()(
             return false
           }
 
-          // ⚠️ Validate data type
-          if (typeof expireTime !== 'string' || typeof expireTimeRefreshToken !== 'string') {
-            return false
-          }
+          const tokenExpiresAt = parseServerTime(expireTime)
+          const refreshExpiresAt = parseServerTime(expireTimeRefreshToken)
+          if (!tokenExpiresAt || !refreshExpiresAt) return false
 
-          const now = moment()
-          const tokenExpiresAt = moment(expireTime)
-          const refreshExpiresAt = moment(expireTimeRefreshToken)
-
-          // Validate moment objects
-          if (!tokenExpiresAt.isValid() || !refreshExpiresAt.isValid()) {
-            return false
-          }
-
-          // Nếu refresh token đã hết hạn thì token invalid
-          if (now.isAfter(refreshExpiresAt)) {
-            return false
-          }
-
-          // Nếu access token vẫn còn hạn thì valid
-          if (now.isBefore(tokenExpiresAt)) {
-            return true
-          }
-
-          // Nếu access token hết hạn nhưng refresh token còn hạn thì still valid
-          return true
+          // Refresh token hết hạn thì invalid; còn hạn thì valid
+          // (kể cả khi access token đã hết hạn)
+          return serverNow() <= refreshExpiresAt.valueOf()
         } catch (error) {
           // eslint-disable-next-line no-console
           console.error('❌ Error validating token:', error)
@@ -141,6 +98,17 @@ export const useAuthStore = create<IAuthStore>()(
     }),
     {
       name: 'auth-storage',
+      // Không lưu isRefreshing xuống localStorage
+      partialize: ({ isRefreshing: _isRefreshing, ...rest }) => {
+        void _isRefreshing
+        return rest
+      },
+      // Luôn bắt đầu với isRefreshing = false khi hydrate
+      merge: (persisted, current) => ({
+        ...current,
+        ...(persisted as Partial<IAuthStore>),
+        isRefreshing: false,
+      }),
     },
   ),
 )

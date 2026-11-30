@@ -6,6 +6,7 @@ export interface ISidebarRoute {
   icon?: React.ComponentType
   isActive?: boolean
   permission?: string
+  authority?: string
   children?: ISidebarRoute[]
   notificationCount?: number
 }

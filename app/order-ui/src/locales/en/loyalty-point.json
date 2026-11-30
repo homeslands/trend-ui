@@ -1,5 +1,9 @@
 {
     "loyaltyPoint": {
+        "usePoints": "Use points",
+        "collapse": "Collapse",
+        "usedPointsShort": "Used {{points}} points",
+        "removeUsedPoints": "Remove",
         "title": "Accumulated Point",
         "searchByPhoneNumber": "Search by phone number",
         "searchByPhoneNumberPlaceholder": "Enter phone number",

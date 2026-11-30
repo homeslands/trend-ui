@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef, useMemo, useCallback } from 'react'
-import { CircleX, User2Icon, Scan } from 'lucide-react'
+import { CircleX, User2Icon, Scan, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { useCustomerScanRequestStore, useOrderFlowStore } from '@/stores'
@@ -12,10 +12,16 @@ import {
     TooltipTrigger,
 } from '@/components/ui'
 import { Role } from '@/constants'
-import { setValidatingFromCustomerChange, showToast } from '@/utils'
+import { formatPhoneNumber, setValidatingFromCustomerChange, showToast } from '@/utils'
 import { ScanRFIDCustomerDialog } from '@/components/app/dialog'
 
-export default function CustomerSearchInput() {
+interface ICustomerSearchInputProps {
+    // Giỏ hàng màn tạo đơn: khách đã chọn hiện thành một hàng gọn (icon, tên, SĐT tách
+    // nhóm, nút × nhỏ) và ô tìm đổi gợi ý thành "Đổi khách". Các nơi khác giữ giao diện cũ.
+    compact?: boolean
+}
+
+export default function CustomerSearchInput({ compact = false }: ICustomerSearchInputProps = {}) {
     const { t } = useTranslation(['menu'])
     const { t: tCommon } = useTranslation(['common'])
     const { t: tCustomer } = useTranslation(['customer'])
@@ -41,6 +47,11 @@ export default function CustomerSearchInput() {
     const voucherSlug = useMemo(() => {
         return cartItems?.voucher?.slug
     }, [cartItems?.voucher])
+    // Chế độ compact: giỏ mới tạo mặc định gán chủ đơn là nhân viên đang đăng nhập — đó
+    // không phải khách. Chỉ hiện "khách đã chọn" khi chủ đơn thật sự là khách hàng (chỉ
+    // đổi cách hiển thị, không đụng dữ liệu đơn).
+    const hasCustomerOwner =
+        !!(cartItems?.ownerFullName || cartItems?.ownerPhoneNumber) && cartItems?.ownerRole === Role.CUSTOMER
     const userListRef = useRef<HTMLDivElement>(null)
 
     // Search by identity code (QR scan)
@@ -167,7 +178,11 @@ export default function CustomerSearchInput() {
                 <div className="flex relative gap-2">
                     <Input
                         className='flex-1 text-xs xl:text-sm'
-                        placeholder={t('order.enterPhoneNumber')}
+                        placeholder={
+                            compact && hasCustomerOwner
+                                ? t('menu.changeCustomerPlaceholder')
+                                : t('order.enterPhoneNumber')
+                        }
                         value={inputValue}
                         onChange={(e) => setInputValue(e.target.value)}
                     />
@@ -189,7 +204,29 @@ export default function CustomerSearchInput() {
                         </Tooltip>
                     </TooltipProvider>
                 </div>
-                {(cartItems?.ownerFullName || cartItems?.ownerPhoneNumber) && (
+                {compact && hasCustomerOwner && (
+                    <div className='flex gap-2.5 items-center py-1 pr-1 pl-3 w-full rounded-md border bg-muted/40'>
+                        <User2Icon className='w-4 h-4 shrink-0 text-muted-foreground' />
+                        <div className='flex flex-col flex-1 min-w-0 leading-tight'>
+                            <span className='text-sm font-semibold truncate'>{cartItems?.ownerFullName}</span>
+                            {cartItems?.ownerPhoneNumber && (
+                                <span className='text-xs text-muted-foreground'>
+                                    {formatPhoneNumber(cartItems.ownerPhoneNumber)}
+                                </span>
+                            )}
+                        </div>
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            className='shrink-0 text-muted-foreground'
+                            aria-label={tCommon('common.cancel')}
+                            onClick={() => handleRemoveOwner()}
+                        >
+                            <X className='w-4 h-4' />
+                        </Button>
+                    </div>
+                )}
+                {!compact && (cartItems?.ownerFullName || cartItems?.ownerPhoneNumber) && (
                     <div className='flex gap-2 justify-between items-center w-full'>
                         <div className='flex flex-col gap-1 justify-center items-start py-1 text-sm w-fit'>
                             <span className='text-xs font-bold xl:text-sm'>

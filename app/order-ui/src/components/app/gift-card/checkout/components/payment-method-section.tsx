@@ -2,6 +2,7 @@ import { RadioGroup, RadioGroupItem, Label } from '@/components/ui'
 import { useTranslation } from 'react-i18next'
 import { useState } from 'react'
 import { PaymentMethod, Role } from '@/constants'
+import { isPaymentMethodAllowedForRole } from '@/utils'
 import { Coins, CreditCard } from 'lucide-react'
 
 interface PaymentMethodSectionProps {
@@ -50,7 +51,8 @@ export default function PaymentMethodSection({
               </Label>
             </div>
           </div>
-          {role && role !== Role.CUSTOMER && (
+          {/* Tiền mặt: chỉ nhân viên cầm tiền tại quầy — không cho khách, không cho Waiter (BE chặn) */}
+          {role && role !== Role.CUSTOMER && isPaymentMethodAllowedForRole(role, PaymentMethod.CASH) && (
             <div className="flex items-center space-x-2">
               <RadioGroupItem value={PaymentMethod.CASH} id="r3" />
               <div className="flex items-center gap-1 pl-2 text-muted-foreground">

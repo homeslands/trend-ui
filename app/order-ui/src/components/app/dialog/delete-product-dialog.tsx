@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Trash2, TriangleAlert } from 'lucide-react'
 
@@ -19,11 +19,19 @@ import { useDeleteProduct } from '@/hooks'
 import { showToast } from '@/utils'
 import { useQueryClient } from '@tanstack/react-query'
 
+interface IDeleteProductDialogProps {
+  product: IProduct
+  // Nút mở dialog (mặc định: nút "Xóa món" viền đỏ)
+  trigger?: ReactNode
+  // Gọi sau khi xoá thành công (vd. trang chi tiết quay về danh sách)
+  onDeleted?: () => void
+}
+
 export default function DeleteProductDialog({
   product,
-}: {
-  product: IProduct
-}) {
+  trigger,
+  onDeleted,
+}: IDeleteProductDialogProps) {
   const queryClient = useQueryClient()
   const { t } = useTranslation(['product'])
   const { t: tCommon } = useTranslation('common')
@@ -39,23 +47,23 @@ export default function DeleteProductDialog({
         })
         setIsOpen(false)
         showToast(tToast('toast.deleteProductSuccess'))
+        onDeleted?.()
       },
     })
   }
 
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
-      <DialogTrigger className="flex justify-start w-full" asChild>
-        <DialogTrigger asChild>
+      <DialogTrigger asChild>
+        {trigger ?? (
           <Button
             variant="outline"
-            className="gap-1 px-2 text-sm bg-destructive/15 text-destructive hover:bg-destructive/30 hover:text-destructive"
-            onClick={() => setIsOpen(true)}
+            className="flex justify-start w-full gap-1 px-2 text-sm bg-destructive/15 text-destructive hover:bg-destructive/30 hover:text-destructive"
           >
             <Trash2 className="icon" />
             {t('product.delete')}
           </Button>
-        </DialogTrigger>
+        )}
       </DialogTrigger>
 
       <DialogContent className="max-w-[22rem] rounded-md sm:max-w-[32rem]">
@@ -75,6 +83,8 @@ export default function DeleteProductDialog({
             <span className="font-bold">{product?.name}</span> <br />
             <br />
             {t('product.deleteProductConfirmation')}
+            {/* BE chỉ ẩn món và gỡ khỏi thực đơn mẫu; thực đơn theo ngày đã tạo vẫn giữ món */}
+            <p className="mt-3">{t('product.deleteProductScope')}</p>
           </div>
         </DialogHeader>
         <DialogFooter className="flex flex-row justify-center gap-2">

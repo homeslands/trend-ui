@@ -32,7 +32,7 @@ console.log('auth state:', authStore)   // never — contains tokens
 
 ## 2. API Security
 
-### Authentication is handled by `http.unified.ts`
+### Authentication is handled by `src/utils/http.ts` (`http` from `@/utils`)
 
 ```ts
 // ✅ Token injected by interceptor automatically
@@ -92,7 +92,7 @@ mutation.mutate({ email: emailInput, password: passwordInput })
 
 ### Token refresh race condition
 
-`http.unified.ts` handles concurrent 401s via a queue — **do not add another refresh mechanism**. Multiple refresh calls cause token invalidation.
+`src/utils/auth-refresh.ts` (`refreshSession()`, single-flight, used by `src/utils/http.ts`) shares one refresh call across concurrent requests — **do not add another refresh mechanism**. Multiple refresh calls cause token invalidation.
 
 ### Auth guard
 
@@ -148,4 +148,4 @@ Printer connectors use `apiKey` fields. These are:
 | Hardcode API keys in source | Use `.env` (never commit `.env`) |
 | Navigate to unvalidated deep link URLs | Whitelist known routes |
 | Bypass `isAuthInitialized` gate | Keep the gate in `App.tsx` |
-| Add manual token refresh logic | Trust `http.unified.ts` interceptor |
+| Add manual token refresh logic | Trust the `src/utils/http.ts` interceptor + `src/utils/auth-refresh.ts` |

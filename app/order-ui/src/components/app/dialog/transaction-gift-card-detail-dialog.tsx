@@ -41,11 +41,18 @@ import { useUserStore } from '@/stores'
 interface TransactionGiftCardDetailDialogProps {
   transaction: IPointTransaction
   children: React.ReactNode
+  /** nút "Xuất PDF" giao dịch này (tuỳ chọn) */
+  onExport?: () => void
+  isExporting?: boolean
+  exportLabel?: string
 }
 
 export default function TransactionGiftCardDetailDialog({
   transaction,
   children,
+  onExport,
+  isExporting,
+  exportLabel,
 }: TransactionGiftCardDetailDialogProps) {
   const { t } = useTranslation(['profile'])
   const { t: tGiftCard } = useTranslation(['giftCard'])
@@ -422,6 +429,11 @@ export default function TransactionGiftCardDetailDialog({
                 </NavLink>
               )}
 
+              {onExport && (
+                <Button variant="outline" disabled={isExporting} aria-busy={isExporting} onClick={onExport}>
+                  {exportLabel}
+                </Button>
+              )}
               <Button
                 onClick={() => setIsOpen(false)}
                 className={`px-8 ${

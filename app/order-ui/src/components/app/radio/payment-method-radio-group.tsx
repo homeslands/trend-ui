@@ -6,7 +6,7 @@ import { RadioGroup, RadioGroupItem, Label, Input } from '@/components/ui'
 import { PaymentMethod, Role, VOUCHER_PAYMENT_METHOD } from '@/constants'
 import { useUserStore } from '@/stores'
 import { useGetMyBalance } from '@/hooks'
-import { formatCurrency } from '@/utils'
+import { formatCurrency, isPaymentMethodAllowedForRole } from '@/utils'
 import { IOrder } from '@/types'
 
 interface PaymentMethodRadioGroupProps {
@@ -26,6 +26,11 @@ export default function PaymentMethodRadioGroup({
   const { t } = useTranslation('menu')
   const { t: tProfile } = useTranslation('profile')
   const { userInfo } = useUserStore()
+  // Tiền mặt / thẻ: chỉ nhân viên cầm tiền tại quầy — không cho khách, không cho Waiter (BE chặn)
+  const isStaffUser = !!userInfo && userInfo.role.name !== Role.CUSTOMER
+  const canUseCash = isStaffUser && isPaymentMethodAllowedForRole(userInfo?.role.name, PaymentMethod.CASH)
+  const canUseCreditCard =
+    isStaffUser && isPaymentMethodAllowedForRole(userInfo?.role.name, PaymentMethod.CREDIT_CARD)
 
   // Step 7.8: the balance of the signed-in user, from shared-user (the user
   // comes from the JWT). The staff payment screen keeps the on-behalf route.
@@ -43,7 +48,7 @@ export default function PaymentMethodRadioGroup({
   const getAvailablePaymentMethods = useCallback(() => {
     const methods = [PaymentMethod.BANK_TRANSFER]
 
-    if (userInfo && userInfo.role.name !== Role.CUSTOMER) {
+    if (canUseCash) {
       methods.push(PaymentMethod.CASH)
     }
 
@@ -51,7 +56,7 @@ export default function PaymentMethodRadioGroup({
       methods.push(PaymentMethod.POINT)
     }
 
-    if (userInfo && userInfo.role.name !== Role.CUSTOMER) {
+    if (canUseCreditCard) {
       methods.push(PaymentMethod.CREDIT_CARD)
     }
 
@@ -61,7 +66,7 @@ export default function PaymentMethodRadioGroup({
     }
 
     return methods
-  }, [userInfo, disabledMethods])
+  }, [userInfo, canUseCash, canUseCreditCard, disabledMethods])
 
   // Get supported payment methods from voucher
   const getSupportedPaymentMethods = useCallback(() => {
@@ -228,7 +233,7 @@ export default function PaymentMethodRadioGroup({
               </Label>
             </div>
           </div>
-          {userInfo && userInfo.role.name !== Role.CUSTOMER && (
+          {canUseCreditCard && (
             <div className="flex items-center space-x-2">
               <div className="flex flex-col gap-2">
                 <div className="flex items-center space-x-2">
@@ -263,7 +268,7 @@ export default function PaymentMethodRadioGroup({
             </div>
 
           )}
-          {userInfo && userInfo.role.name !== Role.CUSTOMER && (
+          {canUseCash && (
             <div className="flex items-center space-x-2">
               <RadioGroupItem value={PaymentMethod.CASH} id="r4" />
               <div className={`flex gap-1 items-center pl-2 ${isPaymentMethodSupported(PaymentMethod.CASH)
@@ -345,7 +350,7 @@ export default function PaymentMethodRadioGroup({
           </Label>
         </div>
       </div>
-      {userInfo && userInfo.role.name !== Role.CUSTOMER && (
+      {canUseCreditCard && (
         <div className="flex items-center space-x-2">
           <div className="flex flex-col gap-2">
             <div className="flex items-center space-x-2">
@@ -377,7 +382,7 @@ export default function PaymentMethodRadioGroup({
           </div>
         </div>
       )}
-      {userInfo && userInfo.role.name !== Role.CUSTOMER && (
+      {canUseCash && (
         <div className="flex items-center space-x-2">
           <RadioGroupItem value={PaymentMethod.CASH} id="r4" />
           <div className={`flex gap-1 items-center pl-2 ${isPaymentMethodSupported(PaymentMethod.CASH)

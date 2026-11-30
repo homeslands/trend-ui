@@ -30,7 +30,7 @@ export const UpdatePasswordForm: React.FC<IFormUpdatePasswordProps> = ({
     onSubmit,
 }) => {
     const queryClient = useQueryClient()
-    const { t } = useTranslation(['profile'])
+    const { t } = useTranslation(['profile', 'toast'])
     const { mutate: updatePassword } = useUpdatePassword()
     const form = useForm<TUpdatePasswordSchema>({
         resolver: zodResolver(useUpdatePasswordSchema()),
@@ -49,7 +49,7 @@ export const UpdatePasswordForm: React.FC<IFormUpdatePasswordProps> = ({
                 })
                 onSubmit(false)
                 form.reset()
-                showToast(t('toast.updatePasswordSuccess'))
+                showToast(t('toast.updatePasswordSuccess', { ns: 'toast' }))
             },
         })
     }

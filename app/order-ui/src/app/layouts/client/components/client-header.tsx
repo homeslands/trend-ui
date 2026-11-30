@@ -123,6 +123,7 @@ export function ClientHeader() {
                 </Button>
               </NavLink>
             )}
+
             {/* Notifications */}
             <ClientNotificationPopover />
 

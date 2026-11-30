@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useMemo } from 'react'
 import { useForm } from 'react-hook-form'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -12,11 +12,11 @@ import {
   Form,
   Button,
 } from '@/components/ui'
-import { useCreateMenu } from '@/hooks'
+import { useBranchMenus, useCreateMenu } from '@/hooks'
 import { createMenuSchema, TCreateMenuSchema } from '@/schemas'
 import { SimpleDatePicker } from '@/components/app/picker'
 import { ICreateMenuRequest } from '@/types'
-import { showToast } from '@/utils'
+import { isMenuDateTaken, showToast, toDateKey } from '@/utils'
 import { BranchSelect } from '@/components/app/select'
 import { IsTemplateSwitch } from '@/components/app/switch'
 import { useUserStore } from '@/stores'
@@ -44,19 +44,17 @@ export const CreateMenuForm: React.FC<IFormCreateMenuProps> = ({
     },
   })
 
-  // Get existing menu dates
-  // const existingMenuDates = useMemo(() => {
-  //   return (
-  //     menuData?.result.items.map((menu) =>
-  //       moment(menu.date).format('YYYY-MM-DD'),
-  //     ) || []
-  //   )
-  // }, [menuData])
+  const branchSlug = form.watch('branchSlug')
+  const isTemplate = form.watch('isTemplate')
+  const { templates, datedMenus } = useBranchMenus(branchSlug)
+  const menus = useMemo(
+    () => [...templates, ...datedMenus],
+    [templates, datedMenus],
+  )
 
-  // const disabledDates = (date: Date) => {
-  //   const formattedDate = moment(date).format('YYYY-MM-DD')
-  //   return existingMenuDates.includes(formattedDate)
-  // }
+  const isDateDisabled = (date: Date) =>
+    isMenuDateTaken(toDateKey(date), menus, isTemplate)
+
   const handleSubmit = (data: ICreateMenuRequest) => {
     createMenu(data, {
       onSuccess: () => {
@@ -82,6 +80,7 @@ export const CreateMenuForm: React.FC<IFormCreateMenuProps> = ({
               <SimpleDatePicker
                 value={field.value}
                 onChange={(date) => field.onChange(date)}
+                disabledDates={isDateDisabled}
               />
             </FormControl>
             <FormMessage />

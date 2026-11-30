@@ -32,10 +32,23 @@ export interface ICreateMenuRequest {
 
 export interface IAllMenuRequest {
   page: number | 1
-  pageSize: number | 10
+  pageSize?: number | 10
+  size?: number // backend reads `size` for paging
   order: 'ASC' | 'DESC'
   branch?: string
   isTemplate?: boolean
+}
+
+export interface ICloneMenuRequest {
+  slug: string
+  dates: string[]
+  isTemplate?: boolean
+  overwrite?: boolean
+}
+
+export interface ICopyMenuItemsRequest {
+  slug: string
+  sourceMenuSlug: string
 }
 
 export interface ISpecificMenuRequest {
@@ -110,6 +123,16 @@ export interface IUpdateMenuItemRequest {
   defaultStock: number
   isLocked: boolean
   isResetCurrentStock: boolean
+}
+
+/** PATCH /menu-item/bulk/lock, DELETE /menu-item/bulk — tối đa 200 món, mọi món phải thuộc thực đơn */
+export interface IBulkMenuItemsRequest {
+  menuSlug: string
+  menuItemSlugs: string[]
+}
+
+export interface IBulkLockMenuItemsRequest extends IBulkMenuItemsRequest {
+  isLocked: boolean
 }
 
 export interface IMenuItemStore {

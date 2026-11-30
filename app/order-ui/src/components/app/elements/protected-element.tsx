@@ -166,14 +166,7 @@ export default function ProtectedElement({
     t
   ])
 
-  // Hiển thị loading khi đang refresh token
-  if (isRefreshing) {
-    return (
-      <div className="flex justify-center items-center min-h-screen">
-        <div className="w-8 h-8 rounded-full border-b-2 animate-spin border-primary"></div>
-      </div>
-    )
-  }
+  // Đang refresh token vẫn giữ trang hiển thị để không mất dữ liệu đang nhập
 
   // Hiển thị loading khi chưa lấy xong quyền: chưa biết được người này có
   // được vào hay không, render nội dung ra rồi mới đá đi sẽ loé trang cấm.

@@ -2,6 +2,7 @@ import React from 'react'
 import { useForm } from 'react-hook-form'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import { Loader2 } from 'lucide-react'
 
 import {
   FormField,
@@ -10,6 +11,7 @@ import {
   FormControl,
   FormMessage,
   Input,
+  Textarea,
   Form,
   Button,
 } from '@/components/ui'
@@ -34,9 +36,9 @@ export const UpdateCustomerProfileForm: React.FC<IFormUpdateProfileProps> = ({
   onSubmit,
 }) => {
   const queryClient = useQueryClient()
-  const { t } = useTranslation(['profile'])
+  const { t } = useTranslation(['profile', 'toast'])
   const { setUserInfo } = useUserStore()
-  const { mutate: createProductVariant } = useUpdateProfile()
+  const { mutate: createProductVariant, isPending } = useUpdateProfile()
   const form = useForm<TUpdateProfileSchema>({
     resolver: zodResolver(useUpdateProfileSchema()),
     defaultValues: {
@@ -58,7 +60,7 @@ export const UpdateCustomerProfileForm: React.FC<IFormUpdateProfileProps> = ({
         })
         onSubmit(false)
         form.reset()
-        showToast(t('toast.updateProfileSuccess'))
+        showToast(t('toast.updateProfileSuccess', { ns: 'toast' }))
       },
     })
   }
@@ -123,7 +125,7 @@ export const UpdateCustomerProfileForm: React.FC<IFormUpdateProfileProps> = ({
           <FormItem>
             <FormLabel>{t('profile.address')}</FormLabel>
             <FormControl>
-              <Input {...field} placeholder={t('profile.enterAddress')} />
+              <Textarea {...field} rows={3} placeholder={t('profile.enterAddress')} />
             </FormControl>
             <FormMessage />
           </FormItem>
@@ -143,8 +145,9 @@ export const UpdateCustomerProfileForm: React.FC<IFormUpdateProfileProps> = ({
           ))}
         </div>
         <div className="flex justify-end px-6">
-          <Button className="flex justify-end" type="submit">
-            {t('profile.update')}
+          <Button className="flex justify-end gap-2" type="submit" disabled={isPending} aria-busy={isPending}>
+            {isPending && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />}
+            {isPending ? t('profile.account.info.saving') : t('profile.update')}
           </Button>
         </div>
       </form>

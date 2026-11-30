@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TriangleAlert } from 'lucide-react'
 
@@ -20,8 +20,11 @@ import { useQueryClient } from '@tanstack/react-query'
 
 export default function CancelOrderDialog({
   order,
+  trigger,
 }: {
   order: IOrder
+  /** nút mở tuỳ biến (thay nút mặc định) */
+  trigger?: ReactNode
 }) {
   const { t: tToast } = useTranslation('toast')
   const { t } = useTranslation(['menu'])
@@ -43,6 +46,9 @@ export default function CancelOrderDialog({
 
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
+      {trigger ? (
+        <DialogTrigger asChild>{trigger}</DialogTrigger>
+      ) : (
       <DialogTrigger className="flex justify-center w-full" asChild>
         <DialogTrigger asChild>
           <Button
@@ -54,6 +60,7 @@ export default function CancelOrderDialog({
           </Button>
         </DialogTrigger>
       </DialogTrigger>
+      )}
 
       <DialogContent className="max-w-[22rem] rounded-md sm:max-w-[32rem]">
         <DialogHeader>

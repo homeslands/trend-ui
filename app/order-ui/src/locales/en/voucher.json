@@ -1,5 +1,14 @@
 {
   "voucher": {
+    "validUntil": "Valid until {{date}}",
+    "cardSelect": "Select",
+    "cardSelected": "Selected",
+    "cardUnavailable": "Unavailable",
+    "discountShort": "Off",
+    "samePriceShort": "Flat price",
+    "expiresInDays": "{{days}} days left",
+    "minOrderShort": "Min. order {{value}}",
+    "remainingShort": "{{percent}}% left",
     "loadMore": "Load More",
     "loading": "Loading...",
     "active": "Active",

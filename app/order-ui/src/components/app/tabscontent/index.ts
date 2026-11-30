@@ -1,7 +1,6 @@
 export * from './customer-info.tabscontent'
 export * from './customer-order.tabscontent'
 export * from './system-menu.tabscontent'
-export * from './customer-notification.tabscontent'
 export * from './system-menu-management.tabscontent'
 export * from './system-product-management.tabscontent'
 export * from './system-menu-in-update-order.tabscontent'

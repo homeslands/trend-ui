@@ -1,8 +1,10 @@
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { SkeletonMenuList } from '@/components/app/skeleton'
-import { ISpecificMenu } from '@/types'
+import { IMenuItem, ISpecificMenu } from '@/types'
 import { ClientMenuItem } from './client-menu-item'
+import { MenuItemOptions } from './menu-item-options'
 
 interface IClientMenuInUpdateOrderProps {
   menu: ISpecificMenu | undefined
@@ -11,6 +13,7 @@ interface IClientMenuInUpdateOrderProps {
 
 export function ClientMenusInUpdateOrder({ menu, isLoading }: IClientMenuInUpdateOrderProps) {
   const { t } = useTranslation('menu')
+  const [optionsItem, setOptionsItem] = useState<IMenuItem | null>(null)
 
   const menuItems = menu?.menuItems
 
@@ -29,10 +32,13 @@ export function ClientMenusInUpdateOrder({ menu, isLoading }: IClientMenuInUpdat
   }
 
   return (
-    <div className={`grid grid-cols-2 gap-4 lg:grid-cols-3`}>
-      {menuItems.map((item) => (
-        <ClientMenuItem item={item} key={item.slug} />
-      ))}
-    </div>
+    <>
+      <div className={`grid grid-cols-2 gap-4 lg:grid-cols-3`}>
+        {menuItems.map((item) => (
+          <ClientMenuItem item={item} key={item.slug} onChooseOptions={setOptionsItem} />
+        ))}
+      </div>
+      <MenuItemOptions item={optionsItem} onClose={() => setOptionsItem(null)} />
+    </>
   )
 }

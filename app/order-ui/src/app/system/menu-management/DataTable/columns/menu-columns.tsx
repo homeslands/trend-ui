@@ -1,5 +1,6 @@
+import { useMemo } from 'react'
 import { ColumnDef } from '@tanstack/react-table'
-import { MoreHorizontal } from 'lucide-react'
+import { Copy, MoreHorizontal } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import moment from 'moment'
 
@@ -12,12 +13,22 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui'
 import { IMenu } from '@/types'
-import { DeleteMenuDialog, UpdateMenuDialog } from '@/components/app/dialog'
+import {
+  CreateMenuDialog,
+  DeleteMenuDialog,
+  UpdateMenuDialog,
+} from '@/components/app/dialog'
+import { useUserStore } from '@/stores'
+import { canUseMenuSync } from '@/utils'
 
 export const useMenusColumns = (): ColumnDef<IMenu>[] => {
   const { t } = useTranslation(['menu'])
   const { t: tCommon } = useTranslation(['common'])
-  return [
+  const { userInfo } = useUserStore()
+  const canSync = canUseMenuSync(userInfo?.role?.name)
+  // Giữ nguyên mảng cột giữa các lần render: flexRender coi hàm `cell` là component,
+  // tạo mới mỗi lần sẽ gỡ / gắn lại ô hành động → dialog trong menu "…" nháy mở rồi đóng.
+  return useMemo<ColumnDef<IMenu>[]>(() => [
     {
       accessorKey: 'createdAt',
       header: ({ column }) => (
@@ -111,7 +122,22 @@ export const useMenusColumns = (): ColumnDef<IMenu>[] => {
                   </Button>
                 </NavLink> */}
                 <div onClick={(e) => e.stopPropagation()}>
-                  <UpdateMenuDialog menu={menu} />
+                  {/* Chỉ thực đơn theo ngày đổi được ngày; mẫu gắn với thứ, không đổi ở đây */}
+                  {!menu.isTemplate && <UpdateMenuDialog menu={menu} />}
+                  {canSync && (
+                    <CreateMenuDialog
+                      sourceMenu={menu}
+                      trigger={
+                        <Button
+                          variant="ghost"
+                          className="flex gap-1 justify-start px-2 w-full h-10 text-sm"
+                        >
+                          <Copy className="icon" />
+                          {t('menu.clone')}
+                        </Button>
+                      }
+                    />
+                  )}
                   <DeleteMenuDialog menu={menu} />
                 </div>
               </DropdownMenuContent>
@@ -120,5 +146,5 @@ export const useMenusColumns = (): ColumnDef<IMenu>[] => {
         )
       },
     },
-  ]
+  ], [t, tCommon, canSync])
 }

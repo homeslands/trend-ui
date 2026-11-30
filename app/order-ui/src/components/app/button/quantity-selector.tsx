@@ -15,19 +15,23 @@ interface QuantitySelectorProps {
   // để nguyên component dùng chung, cho phép nơi gọi tự nâng trần qua prop này
   // thay vì phải sửa hằng số hardcode trong file dùng chung.
   maxQuantity?: number
+  /** Đổi số lượng; mặc định ghi vào giỏ tạo đơn (màn sửa đơn truyền hàm ghi vào bản nháp) */
+  onQuantityChange?: (itemId: string, quantity: number) => void
 }
 
 export default function QuantitySelector({
   cartItem,
   onRequestRemove,
   maxQuantity = MAX_ITEM_QUANTITY,
+  onQuantityChange,
 }: QuantitySelectorProps) {
   const { t } = useTranslation('menu')
   // Đọc thẳng từ store: giữ state cục bộ sẽ lệch khi giỏ bị đổi từ nơi khác.
   const quantity = cartItem.quantity
-  const updateOrderingItemQuantity = useOrderFlowStore(
+  const updateOrderingItemQuantityInStore = useOrderFlowStore(
     (state) => state.updateOrderingItemQuantity,
   )
+  const updateOrderingItemQuantity = onQuantityChange ?? updateOrderingItemQuantityInStore
 
   // Nhiều nơi dùng component này chưa truyền onRequestRemove (đã có sẵn nút xoá
   // riêng cạnh bên, vd DeleteCartItemDialog). Chỉ đổi nút giảm thành nút xoá khi

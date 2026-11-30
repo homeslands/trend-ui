@@ -1,5 +1,6 @@
 {
   "bottombar": {
+    "account": "Tài khoản",
     "aboutUs": "Về chúng tôi",
     "cart": "Giỏ hàng",
     "giftCard": "Thẻ quà tặng",
@@ -92,6 +93,7 @@
     "systemManagement": "Hệ thống",
     "staticPageManagement": "Quản lý trang tĩnh",
     "tableManagement": "Quản lý bàn",
+    "todayMenu": "Menu hôm nay",
     "userManagement": "Quản lý nhân viên",
     "voucher": "Mã giảm giá",
     "voucherGroup": "Nhóm mã giảm giá",

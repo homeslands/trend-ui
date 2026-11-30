@@ -10,13 +10,19 @@ export function SystemMenuAndProductManagementTabs() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [tab, setTab] = useState(searchParams.get('tab') || 'menu')
 
+  // Chỉ ghi khi URL chưa đúng tab, và thay thế (không thêm lịch sử): setSearchParams đổi
+  // mỗi khi URL đổi nên effect chạy lại theo mọi lần tab con ghi tham số
   useEffect(() => {
-    setSearchParams((prev) => {
-      const newParams = new URLSearchParams(prev)
-      newParams.set('tab', tab)
-      return newParams
-    })
-  }, [setSearchParams, tab])
+    if (searchParams.get('tab') === tab) return
+    setSearchParams(
+      (prev) => {
+        const newParams = new URLSearchParams(prev)
+        newParams.set('tab', tab)
+        return newParams
+      },
+      { replace: true },
+    )
+  }, [searchParams, setSearchParams, tab])
 
   return (
     <Tabs defaultValue={tab} className="w-full">

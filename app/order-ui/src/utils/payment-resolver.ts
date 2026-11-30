@@ -10,12 +10,31 @@ interface PaymentResolution {
   bannerMessage?: string
 }
 
+/**
+ * Phương thức thanh toán một role KHÔNG được dùng — khớp FORBIDDEN_PAYMENT_METHODS_BY_ROLE ở
+ * BE (payment.constants.ts). Waiter không cầm tiền tại quầy nên không thu tiền mặt / quẹt thẻ;
+ * BE từ chối nếu gửi lên, nên FE phải ẩn hẳn các lựa chọn này.
+ */
+export const FORBIDDEN_PAYMENT_METHODS_BY_ROLE: Partial<Record<string, PaymentMethod[]>> = {
+  [Role.WAITER]: [PaymentMethod.CASH, PaymentMethod.CREDIT_CARD],
+}
+
+export function isPaymentMethodAllowedForRole(
+  role: string | undefined | null,
+  method: PaymentMethod,
+): boolean {
+  if (!role) return true
+  return !(FORBIDDEN_PAYMENT_METHODS_BY_ROLE[role] ?? []).includes(method)
+}
+
 /** role → methods khả dụng */
 export function getAvailableMethodsByRole(
   role: Role | undefined | null,
 ): PaymentMethod[] {
   switch (role) {
     case Role.CUSTOMER:
+      return [PaymentMethod.BANK_TRANSFER, PaymentMethod.POINT]
+    case Role.WAITER:
       return [PaymentMethod.BANK_TRANSFER, PaymentMethod.POINT]
     case Role.STAFF:
       return [

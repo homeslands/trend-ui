@@ -1,5 +1,6 @@
 {
   "bottombar": {
+    "account": "Account",
     "aboutUs": "About Us",
     "cart": "Cart",
     "giftCard": "Gift Card",
@@ -93,6 +94,7 @@
     "systemManagement": "System Management",
     "staticPageManagement": "Static Page Management",
     "tableManagement": "Table Management",
+    "todayMenu": "Today's menu",
     "userManagement": "Employee Management",
     "voucher": "Voucher",
     "voucherGroup": "Voucher Group",

@@ -21,6 +21,7 @@ import {
   OrderPaymentPage,
   BankConfigPage,
   MenuDetailManagementPage,
+  TodayMenuPage,
   DeliveryManagementPage,
   OrderManagementPage,
   OrderDetailPage,
@@ -39,6 +40,9 @@ import {
   LoyaltyPointPage,
   CoinPage,
   GiftCardPageProfile,
+  ProfileNotificationsPage,
+  ProfileOrderDetailPage,
+  PointQrPayPage,
   ClientPaymentPage,
   RevenuePage,
   StaticPageManagementPage,
@@ -559,6 +563,24 @@ export const router = createBrowserRouter([
                 element={
                   <SuspenseElement component={MenuDetailManagementPage} />
                 }
+              />
+            ),
+          },
+        ],
+      },
+      {
+        path: ROUTE.STAFF_TODAY_MENU,
+        element: (
+          <Suspense fallback={<SkeletonCart />}>
+            <SuspenseElement component={SystemLayout} />
+          </Suspense>
+        ),
+        children: [
+          {
+            index: true,
+            element: (
+              <ProtectedElement
+                element={<SuspenseElement component={TodayMenuPage} />}
               />
             ),
           },
@@ -1339,7 +1361,29 @@ export const router = createBrowserRouter([
                     path: 'gift-card',
                     element: <SuspenseElement component={GiftCardPageProfile} />,
                   },
+                  {
+                    path: 'notifications',
+                    element: <SuspenseElement component={ProfileNotificationsPage} />,
+                  },
+                  {
+                    path: 'history/:slug',
+                    element: <SuspenseElement component={ProfileOrderDetailPage} />,
+                  },
                 ],
+              },
+            ],
+          },
+          {
+            path: ROUTE.CLIENT_POINT_QR_PAY,
+            element: <SuspenseElement component={ClientLayout} />,
+            children: [
+              {
+                index: true,
+                element: (
+                  <ProtectedElement
+                    element={<SuspenseElement component={PointQrPayPage} />}
+                  />
+                ),
               },
             ],
           },

@@ -15,7 +15,13 @@ import {
 
 import { CreateCustomerForm } from '@/components/app/form'
 
-export default function CreateCustomerDialog() {
+interface ICreateCustomerDialogProps {
+  // 'button' (mặc định): nút chính to như cũ. 'link': link nhỏ "+ Tạo tài khoản khách"
+  // cho giỏ hàng màn tạo đơn, để không tranh chỗ với nút Tạo đơn.
+  triggerVariant?: 'button' | 'link'
+}
+
+export default function CreateCustomerDialog({ triggerVariant = 'button' }: ICreateCustomerDialogProps = {}) {
   const { t } = useTranslation(['customer'])
   const [isOpen, setIsOpen] = useState(false)
 
@@ -26,9 +32,19 @@ export default function CreateCustomerDialog() {
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
       <DialogTrigger asChild>
-        <Button className="w-full gap-1" onClick={() => setIsOpen(true)}>
-          {t('customer.create')}
-        </Button>
+        {triggerVariant === 'link' ? (
+          <Button
+            variant="link"
+            className="justify-start px-1 h-7 text-sm font-semibold w-fit text-primary"
+            onClick={() => setIsOpen(true)}
+          >
+            + {t('customer.createForOrder')}
+          </Button>
+        ) : (
+          <Button className="gap-1 w-full" onClick={() => setIsOpen(true)}>
+            {t('customer.create')}
+          </Button>
+        )}
       </DialogTrigger>
 
       <DialogContent className="max-w-[90%] rounded-md p-0 sm:max-w-[50%]">

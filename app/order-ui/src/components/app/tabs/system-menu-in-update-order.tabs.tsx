@@ -1,14 +1,14 @@
-import { useEffect, useState } from 'react'
-import moment from 'moment'
+import { useEffect } from 'react'
+import { Loader2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
 
 import { ScrollArea, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui'
 import { SystemHorizontalCatalogSelect, SystemTableSelectInUpdateOrder } from '../select'
 import { SystemMenuInUpdateOrderTabscontent } from '../tabscontent'
-import { FilterState, IOrder, OrderTypeEnum } from '@/types'
-import { useCatalogStore, useOrderFlowStore, useUserStore } from '@/stores'
-import { usePublicSpecificMenu, useSpecificMenu } from '@/hooks'
+import { IOrder, OrderTypeEnum } from '@/types'
+import { useOrderFlowStore } from '@/stores'
+import { useSystemMenuGroups } from './use-system-menu-groups'
 import { SystemMapAddressSelectorInUpdateOrder } from '@/app/system/update-order/components'
 
 interface SystemMenuInUpdateOrderTabsProps {
@@ -20,24 +20,23 @@ interface SystemMenuInUpdateOrderTabsProps {
 export function SystemMenuInUpdateOrderTabs({ type, order, onSubmit }: SystemMenuInUpdateOrderTabsProps) {
   const { t } = useTranslation(['menu'])
   const [searchParams, setSearchParams] = useSearchParams()
-  const { userInfo } = useUserStore()
   const { getOrderItems } = useOrderFlowStore()
   const orderItems = getOrderItems()
   const updatingOrder = orderItems?.updateDraft
-  const { catalog } = useCatalogStore()
 
   const activeTab = searchParams.get('tab') || 'menu'
 
-  const [filters, setFilters] = useState<FilterState>({
-    date: moment().format('YYYY-MM-DD'),
-    branch: userInfo?.branch?.slug,
-    catalog: catalog?.slug,
-    productName: '',
-  })
-  const { data: specificMenu, isLoading } = useSpecificMenu({ ...filters, hasPaging: false }, !!userInfo?.slug)
-  const { data: publicSpecificMenu } = usePublicSpecificMenu({ ...filters, hasPaging: false }, !!userInfo?.slug === false)
-
-  const specificMenuResult = userInfo?.slug ? specificMenu?.result?.items?.[0] : publicSpecificMenu?.result?.items?.[0];
+  const {
+    selectedCatalog,
+    handleSelectCatalog,
+    sortedCatalogs,
+    groupedMenuItems,
+    isLoading,
+    isFetchingNextPage,
+    hasNextPage,
+    hasItems,
+    loadMoreRef,
+  } = useSystemMenuGroups()
 
   // Handle tab change by updating URL
   const handleTabChange = (tab: string) => {
@@ -52,22 +51,6 @@ export function SystemMenuInUpdateOrderTabs({ type, order, onSubmit }: SystemMen
     // The initializeUpdating should only be called when absolutely necessary, not on every type change
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [updatingOrder?.type])
-
-  useEffect(() => {
-    setFilters((prev: FilterState) => ({
-      ...prev,
-      branch: userInfo?.branch?.slug,
-      catalog: catalog?.slug,
-      productName: '',
-    }))
-  }, [userInfo?.branch?.slug, catalog?.slug])
-
-  const handleSelectCatalog = (catalog: string) => {
-    setFilters((prev: FilterState) => ({
-      ...prev,
-      catalog: catalog,
-    }))
-  }
 
   return (
     <Tabs value={activeTab} onValueChange={handleTabChange}>
@@ -104,13 +87,27 @@ export function SystemMenuInUpdateOrderTabs({ type, order, onSubmit }: SystemMen
       )}
 
       <TabsContent value="menu" className="p-0 pb-4 mt-0 w-full">
-        <div className="sticky top-14 z-20 py-2 bg-white shadow-sm dark:bg-background">
-          <SystemHorizontalCatalogSelect onChange={handleSelectCatalog} />
+        {/* Sticky CatalogSelect chỉ trong tab này — giống màn tạo đơn */}
+        <div className="overflow-x-auto sticky top-14 z-20 py-2 w-full bg-white dark:bg-background">
+          <SystemHorizontalCatalogSelect
+            defaultValue={selectedCatalog}
+            onChange={handleSelectCatalog}
+            catalogs={sortedCatalogs}
+          />
         </div>
 
         {/* Scrollable nội dung menu */}
         <ScrollArea className="w-full h-full">
-          <SystemMenuInUpdateOrderTabscontent menu={specificMenuResult} isLoading={isLoading} onSubmit={onSubmit} />
+          <SystemMenuInUpdateOrderTabscontent groupedItems={groupedMenuItems} isLoading={isLoading} />
+
+          <div ref={loadMoreRef} className="flex justify-center items-center py-6">
+            {isFetchingNextPage && (
+              <Loader2 className="w-6 h-6 animate-spin text-primary" />
+            )}
+            {!hasNextPage && hasItems && (
+              <p className="text-sm text-muted-foreground">{t('menu.noMoreData')}</p>
+            )}
+          </div>
         </ScrollArea>
       </TabsContent>
     </Tabs>

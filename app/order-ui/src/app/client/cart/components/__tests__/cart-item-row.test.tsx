@@ -17,6 +17,9 @@ const translations: Record<string, string> = {
   soldOutInCart: 'Hết hàng hôm nay',
   removeSoldOut: 'Xoá khỏi giỏ',
   promotionBadge: 'Giảm {{value}}%',
+  perUnitPrice: '{{price}} / phần',
+  addItemNote: 'Ghi chú',
+  note: 'Ghi chú món',
   samePriceBadge: 'Đồng giá {{value}}',
 }
 
@@ -76,10 +79,8 @@ describe('CartItemRow', () => {
     // `separator: ','` và nối thêm ' đ' — không phải dấu chấm + '₫' liền như brief gốc
     // giả định. Xác nhận bằng cách gọi thẳng hàm: formatCurrency(44000) === '44,000 đ'.
     //
-    // `item.quantity` là 1 trong dữ liệu test, nên giá đơn vị (44.000đ) và thành tiền cả
-    // dòng (44.000đ x 1 = 44.000đ) render ra HAI node text giống hệt nhau — dùng
-    // `getAllByText` thay vì `getByText` để không bị lỗi "multiple elements found".
-    expect(screen.getAllByText('44,000 đ')).toHaveLength(2)
+    // Giá chỉ hiện một lần: thành tiền cả dòng (quantity = 1 nên không có dòng "/ phần").
+    expect(screen.getAllByText('44,000 đ')).toHaveLength(1)
     expect(screen.getByText('55,000 đ')).toBeInTheDocument()
     expect(screen.getByText(/Giảm 20%/)).toBeInTheDocument()
   })
@@ -98,17 +99,15 @@ describe('CartItemRow', () => {
     expect(screen.getByText(/Hết hàng hôm nay|Sold out today/)).toBeInTheDocument()
   })
 
-  // Finding 1 (review round 1): xoá món là hành động phá huỷ dữ liệu giỏ hàng, chưa có
-  // test nào bấm được nút xoá. Nút xoá ở đầu dòng có aria-label
-  // `${t('menu.removeItem')} ${item.name}` — chứa tên món. `QuantitySelector` (được
-  // CartItemRow truyền `onRequestRemove`) CŨNG render một nút có aria-label
-  // `t('menu.removeItem')` khi quantity <= 1 (đổi nút "−" thành nút xoá), nhưng nhãn đó
-  // KHÔNG chứa tên món — nên định vị bằng regex tên món vẫn trỏ đúng, không nhầm hai nút.
+  // Finding 1 (review round 1): xoá món là hành động phá huỷ dữ liệu giỏ hàng. Dòng món chỉ
+  // còn MỘT nút xoá: nút "−" của QuantitySelector đổi thành thùng rác (aria-label
+  // `t('menu.removeItem')`) khi quantity <= 1 — không còn nút xoá riêng ở góc dòng.
   it('bấm nút xoá gọi onRemove với đúng item', async () => {
     const onRemove = vi.fn()
     render(<CartItemRow item={item} display={display} isSoldOut={false} onRemove={onRemove} />)
 
-    await userEvent.click(screen.getByRole('button', { name: new RegExp(item.name, 'i') }))
+    expect(screen.getAllByRole('button', { name: 'Xoá món' })).toHaveLength(1)
+    await userEvent.click(screen.getByRole('button', { name: 'Xoá món' }))
 
     expect(onRemove).toHaveBeenCalledTimes(1)
     expect(onRemove).toHaveBeenCalledWith(item)
@@ -155,9 +154,8 @@ describe('CartItemRow', () => {
     // Giá gốc (55.000đ) phải vẫn hiện gạch ngang — chứng minh so sánh dùng finalPrice
     // (giá đồng giá) chứ không phải originalPrice.
     expect(screen.getByText('55,000 đ')).toBeInTheDocument()
-    // Giá đơn vị (finalPrice) và thành tiền cả dòng (quantity=1) trùng giá trị —
-    // giống lý do dùng getAllByText ở test giá đầu tiên.
-    expect(screen.getAllByText('40,000 đ')).toHaveLength(2)
+    // Thành tiền cả dòng dùng finalPrice (quantity = 1 nên chỉ một con số)
+    expect(screen.getAllByText('40,000 đ')).toHaveLength(1)
   })
 
   it('không hiện giá gạch ngang và không hiện nhãn giảm giá khi không có giảm giá nào', () => {
@@ -176,5 +174,39 @@ describe('CartItemRow', () => {
     expect(container.querySelector('.line-through')).toBeNull()
     expect(screen.queryByText(/Giảm/)).toBeNull()
     expect(screen.queryByText(/Đồng giá/)).toBeNull()
+  })
+
+  it('số lượng > 1: thành tiền cả dòng kèm giá mỗi phần', () => {
+    render(
+      <CartItemRow item={{ ...item, quantity: 3 }} display={{ ...display, quantity: 3 }} isSoldOut={false} onRemove={vi.fn()} />,
+    )
+
+    expect(screen.getByText('132,000 đ')).toBeInTheDocument()
+    expect(screen.getByText('44,000 đ / phần')).toBeInTheDocument()
+  })
+
+  it('món chỉ có một size thì không có ô đổi size', () => {
+    render(<CartItemRow item={item} display={display} isSoldOut={false} onRemove={vi.fn()} />)
+
+    expect(screen.queryByRole('combobox')).toBeNull()
+  })
+
+  it('chưa có ghi chú thì là nút "Ghi chú", bấm mở ô nhập và lưu vào giỏ', async () => {
+    const store = useOrderFlowStore.getState()
+    store.addOrderingItem({ ...item, note: '' })
+    const cartItem = useOrderFlowStore.getState().orderingData!.orderItems[0]
+    render(<CartItemRow item={cartItem} display={display} isSoldOut={false} onRemove={vi.fn()} />)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Ghi chú' }))
+    await userEvent.type(screen.getByRole('textbox', { name: 'Ghi chú món' }), 'ít ngọt{Enter}')
+
+    expect(useOrderFlowStore.getState().orderingData!.orderItems[0].note).toBe('ít ngọt')
+  })
+
+  it('đã có ghi chú thì hiện chip ghi chú thay cho nút', () => {
+    render(<CartItemRow item={{ ...item, note: 'ít đá' }} display={display} isSoldOut={false} onRemove={vi.fn()} />)
+
+    expect(screen.getByText('ít đá')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Ghi chú' })).toBeNull()
   })
 })

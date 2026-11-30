@@ -12,6 +12,7 @@ import {
 } from '@/components/ui'
 import { useUserStore } from '@/stores'
 import { Role, ROUTE } from '@/constants'
+import { getProductListPath } from '@/utils'
 
 const routeNameMap: { [key: string]: string } = {
   orders: 'orders',
@@ -48,7 +49,15 @@ export default function SystemBreadcrumb() {
   // Filter out empty segments and clean up path
   const pathnames = location.pathname.split('/').filter((x) => x && x !== 'app' && x !== 'system')
 
+  // Chi tiết món (/system/product/:slug) được mở từ tab "Sản phẩm" của trang
+  // Thực đơn & Sản phẩm → mục cha phải quay về đúng tab đó, không phải /system/product
+  const isProductDetailParent = (name: string, index: number) =>
+    name === 'product' && index === 0 && pathnames.length > 1
+
   const getBreadcrumbText = (name: string, index: number) => {
+    if (isProductDetailParent(name, index)) {
+      return t('route.menu-and-product-management')
+    }
     const key = name.toLowerCase()
     if (routeNameMap[key]) {
       return t(`route.${routeNameMap[key]}`)
@@ -84,6 +93,9 @@ export default function SystemBreadcrumb() {
             routeTo = `${ROUTE.STAFF_CUSTOMER_AND_MARKETING_MANAGEMENT}?tab=customer-group`
           } else if (name === 'voucher-group' && prevSegment === 'customer-and-marketing-management') {
             routeTo = `${ROUTE.STAFF_CUSTOMER_AND_MARKETING_MANAGEMENT}?tab=voucher`
+          } else if (isProductDetailParent(name, index)) {
+            // Giữ tìm / lọc / sắp của danh sách (ProductTab nhớ trong phiên)
+            routeTo = getProductListPath()
           }
           const isLast = index === pathnames.length - 1
 

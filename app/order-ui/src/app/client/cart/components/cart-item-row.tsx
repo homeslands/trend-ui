@@ -1,11 +1,11 @@
-import { AlertTriangle, Trash2 } from 'lucide-react'
+import { useState } from 'react'
+import { AlertTriangle } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { ProductImage } from '@/assets/images'
 import { QuantitySelector } from '@/components/app/button'
-import { CartNoteInput } from '@/components/app/input'
+import { ItemNoteChip, ItemNoteEditor, ItemNoteTrigger } from '@/components/app/input'
 import { ProductVariantSelect } from '@/components/app/select'
-import { Button } from '@/components/ui'
 import { publicFileURL, VOUCHER_TYPE } from '@/constants'
 import { cn } from '@/lib'
 import { useOrderFlowStore } from '@/stores'
@@ -19,8 +19,15 @@ interface CartItemRowProps {
   onRemove: (item: IOrderItem) => void
 }
 
+/**
+ * Một dòng món trong khung "Món đã chọn".
+ * - Chỉ một nút xoá: nút "−" của bộ số lượng đổi thành thùng rác khi còn 1 phần.
+ * - Giá hiện một lần: thành tiền bên phải; số lượng > 1 thì thêm giá mỗi phần nhỏ bên dưới.
+ * - Ghi chú gập: chưa có thì là nút "Ghi chú", có rồi thì là chip bấm để sửa.
+ */
 export default function CartItemRow({ item, display, isSoldOut, onRemove }: CartItemRowProps) {
   const { t } = useTranslation('menu')
+  const [isEditingNote, setIsEditingNote] = useState(false)
   const voucher = useOrderFlowStore((state) => state.orderingData?.voucher)
   const changeOrderingItemVariant = useOrderFlowStore((state) => state.changeOrderingItemVariant)
 
@@ -36,13 +43,15 @@ export default function CartItemRow({ item, display, isSoldOut, onRemove }: Cart
   // thêm cho quantity.
   const promotionPercent =
     original > 0 ? Math.round(((display?.promotionDiscount ?? 0) / original) * 100) : 0
+  // Món chỉ có một size thì không cần ô đổi size
+  const canChangeVariant = !item.isCustomPrice && (item.allVariants?.length ?? 0) > 1
 
   return (
     <article
       id={`cart-row-${item.id}`}
       className={cn(
-        'grid grid-cols-[64px_minmax(0,1fr)] items-start gap-3 rounded-md border bg-white p-3 dark:bg-transparent sm:grid-cols-[80px_minmax(0,1fr)]',
-        isSoldOut && 'border-amber-600 bg-amber-50 dark:bg-amber-950/20',
+        'grid grid-cols-[64px_minmax(0,1fr)] items-start gap-3 px-4 py-3 border-t sm:grid-cols-[80px_minmax(0,1fr)] sm:gap-4',
+        isSoldOut && 'bg-amber-50 dark:bg-amber-950/20',
       )}
     >
       <img
@@ -58,25 +67,55 @@ export default function CartItemRow({ item, display, isSoldOut, onRemove }: Cart
           e.currentTarget.onerror = null
           e.currentTarget.src = ProductImage
         }}
-        className="object-cover w-full rounded-md aspect-square"
+        className="object-cover w-16 h-16 rounded-xl sm:w-20 sm:h-20"
       />
 
       <div className="flex flex-col gap-2 min-w-0">
-        <div className="flex gap-2 items-start">
-          <h3 className="text-sm font-semibold truncate">{item.name}</h3>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={`${t('menu.removeItem')} ${item.name}`}
-            onClick={() => onRemove(item)}
-            className="ml-auto w-7 h-7 text-muted-foreground hover:text-destructive"
-          >
-            <Trash2 size={14} />
-          </Button>
+        <div className="flex gap-3 items-start">
+          <div className="flex-1 min-w-0">
+            <h3 className="text-[0.95rem] font-semibold leading-snug">{item.name}</h3>
+            {(canChangeVariant || isSamePriceVoucher || promotionPercent > 0) && (
+              <div className="flex flex-wrap gap-1.5 items-center mt-1">
+                {canChangeVariant && (
+                  <ProductVariantSelect
+                    variants={item.allVariants}
+                    value={item.variant?.slug}
+                    fallbackLabel={item.size}
+                    onChange={(slug) => changeOrderingItemVariant(item.id, slug)}
+                  />
+                )}
+                {isSamePriceVoucher ? (
+                  <span className="px-2 py-0.5 text-[11px] font-semibold text-white bg-green-600 rounded-md">
+                    {t('menu.samePriceBadge', { value: formatCurrency(unitPrice) })}
+                  </span>
+                ) : (
+                  promotionPercent > 0 && (
+                    <span className="px-2 py-0.5 text-[11px] font-semibold text-white rounded-md bg-primary">
+                      {t('menu.promotionBadge', { value: promotionPercent })}
+                    </span>
+                  )
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="leading-tight text-right shrink-0 tabular-nums">
+            <p className="text-[0.95rem] font-bold">{formatCurrency(unitPrice * item.quantity)}</p>
+            {hasDiscount && (
+              <p className="text-xs line-through text-muted-foreground">
+                {formatCurrency(original * item.quantity)}
+              </p>
+            )}
+            {item.quantity > 1 && (
+              <p className="text-xs text-muted-foreground">
+                {t('menu.perUnitPrice', { price: formatCurrency(unitPrice) })}
+              </p>
+            )}
+          </div>
         </div>
 
         {isSoldOut && (
-          <div className="flex gap-2 items-center px-2 py-1.5 text-xs rounded-md text-amber-700 bg-amber-100 dark:bg-amber-900/30">
+          <div className="flex gap-2 items-center px-2 py-1.5 text-xs text-amber-700 bg-amber-100 rounded-md dark:bg-amber-900/30">
             <AlertTriangle size={14} />
             <span>{t('menu.soldOutInCart')}</span>
             <button
@@ -89,52 +128,21 @@ export default function CartItemRow({ item, display, isSoldOut, onRemove }: Cart
           </div>
         )}
 
-        {(isSamePriceVoucher || promotionPercent > 0) && (
-          <div className="flex flex-wrap gap-1.5">
-            {isSamePriceVoucher ? (
-              <span className="px-2 py-0.5 text-[11px] rounded-full border border-green-600 text-green-600 bg-green-600/10">
-                {t('menu.samePriceBadge', { value: formatCurrency(unitPrice) })}
-              </span>
-            ) : (
-              <span className="px-2 py-0.5 text-[11px] rounded-full border border-primary text-primary bg-primary/10">
-                {t('menu.promotionBadge', { value: promotionPercent })}
-              </span>
-            )}
-          </div>
-        )}
-
         <div className="flex flex-wrap gap-2 items-center">
           {item.isCustomPrice ? (
             <span className="text-xs text-muted-foreground">x1</span>
           ) : (
-            <>
-              <ProductVariantSelect
-                variants={item.allVariants}
-                value={item.variant?.slug}
-                fallbackLabel={item.size}
-                onChange={(slug) => changeOrderingItemVariant(item.id, slug)}
-              />
-              <QuantitySelector cartItem={item} onRequestRemove={() => onRemove(item)} />
-            </>
+            <QuantitySelector cartItem={item} onRequestRemove={() => onRemove(item)} />
           )}
-
-          <div className="flex gap-1.5 items-baseline">
-            {hasDiscount && (
-              <span className="text-xs line-through text-muted-foreground tabular-nums">
-                {formatCurrency(original)}
-              </span>
-            )}
-            <span className="text-sm font-bold text-primary tabular-nums">
-              {formatCurrency(unitPrice)}
-            </span>
-          </div>
-
-          <span className="ml-auto text-sm font-bold tabular-nums">
-            {formatCurrency(unitPrice * item.quantity)}
-          </span>
+          {!isEditingNote &&
+            (item.note?.trim() ? (
+              <ItemNoteChip note={item.note} onClick={() => setIsEditingNote(true)} />
+            ) : (
+              <ItemNoteTrigger showLabel onClick={() => setIsEditingNote(true)} />
+            ))}
         </div>
 
-        <CartNoteInput cartItem={item} />
+        {isEditingNote && <ItemNoteEditor item={item} onDone={() => setIsEditingNote(false)} />}
       </div>
     </article>
   )

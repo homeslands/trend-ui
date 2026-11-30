@@ -25,6 +25,10 @@ import moment from 'moment'
 interface UseMyPointTransactionsProps {
   pageSize?: number
   enabled?: boolean
+  /** tính tổng nhận / tiêu bằng cách tải hết giao dịch (mặc định true như trước). Bản tách: tab Xu vẫn bật, vì API thống kê của trend chỉ cho Manager trở lên */
+  withSummary?: boolean
+  /** khoảng ngày ban đầu (YYYY-MM-DD); mặc định tháng hiện tại như trước */
+  initialRange?: { fromDate: string; toDate: string }
 }
 
 // Step 7.8 (cutover): the coin history of the signed-in user, read from
@@ -37,13 +41,15 @@ interface UseMyPointTransactionsProps {
 export function useMyPointTransactions({
   pageSize = 10,
   enabled = true,
+  withSummary = true,
+  initialRange,
 }: UseMyPointTransactionsProps) {
   const mySlug = useUserStore((s) => s.userInfo?.slug)
   const today = moment()
   const [filters, setFilters] = useState<UsePointTransactionsFilters>({
     type: PointTransactionType.ALL,
-    fromDate: today.startOf('month').format('YYYY-MM-DD'),
-    toDate: today.endOf('month').format('YYYY-MM-DD'),
+    fromDate: initialRange?.fromDate ?? today.startOf('month').format('YYYY-MM-DD'),
+    toDate: initialRange?.toDate ?? today.endOf('month').format('YYYY-MM-DD'),
   })
   const {
     data: transactionsData,
@@ -111,7 +117,7 @@ export function useMyPointTransactions({
           return []
         }
       },
-      enabled: enabled && !!mySlug,
+      enabled: enabled && !!mySlug && withSummary,
     })
 
   // Flatten paginated transactions

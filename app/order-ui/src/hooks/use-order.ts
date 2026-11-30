@@ -1,4 +1,5 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
+import { isAxiosError } from 'axios'
 
 import {
   addNewOrderItem,
@@ -30,6 +31,7 @@ import {
   getAddressByPlaceId,
   getAddressSuggestions,
   callCustomerToGetOrder,
+  completeOrder,
   getPrinterEvents,
   reprintFailedInvoicePrinterJobs,
   autoPrintQRPayment,
@@ -68,7 +70,17 @@ export const useOrdersPublic = () => {
 }
 
 // Hook
-export const useOrderBySlug = (slug: string | null | undefined) => {
+/** Thử lại tối đa 3 lần với lỗi mạng / 5xx; lỗi 4xx (vd. không có đơn) không thử lại */
+export const retryUnlessClientError = (failureCount: number, error: unknown): boolean => {
+  const status = isAxiosError(error) ? error.response?.status : undefined
+  if (status !== undefined && status >= 400 && status < 500) return false
+  return failureCount < 3
+}
+
+export const useOrderBySlug = (
+  slug: string | null | undefined,
+  options?: { ignoreGlobalError?: boolean; skipRetryOnClientError?: boolean },
+) => {
   const isValidSlug = !!slug?.trim()
 
   return useQuery({
@@ -76,6 +88,11 @@ export const useOrderBySlug = (slug: string | null | undefined) => {
     queryFn: () => getOrderBySlug(slug!), // dùng ! vì đã kiểm tra ở trên
     enabled: isValidSlug, // ✅ Chặn không fetch nếu slug không hợp lệ
     placeholderData: keepPreviousData,
+    // Trang chi tiết đơn của khách: mã sai thì báo ngay, không quay chờ ~7 giây thử lại
+    ...(options?.skipRetryOnClientError ? { retry: retryUnlessClientError } : {}),
+    // Màn hình phụ quay ra quầy: một toast lỗi kỹ thuật ở đó là khách đọc, không phải
+    // nhân viên. Nó tự truyền cờ này; màn thu ngân thì vẫn muốn thấy lỗi.
+    meta: { ignoreGlobalError: options?.ignoreGlobalError ?? false },
   })
 }
 
@@ -83,6 +100,14 @@ export const useCallCustomerToGetOrder = () => {
   return useMutation({
     mutationFn: async (slug: string) => {
       return callCustomerToGetOrder(slug)
+    },
+  })
+}
+
+export const useCompleteOrder = () => {
+  return useMutation({
+    mutationFn: async (slug: string) => {
+      return completeOrder(slug)
     },
   })
 }
