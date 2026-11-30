@@ -12,14 +12,14 @@ vi.mock('react-helmet', () => ({ Helmet: () => null }))
 // sheet...) không liên quan tới guard đang được khoá ở đây — thay bằng stand-in để test
 // tập trung đúng một điều: guard theo `currentStep` có chặn đúng lúc hay không.
 vi.mock('@/components/app/dialog', () => ({ DeleteAllCartDialog: () => null }))
-vi.mock('@/components/app/input', () => ({ OrderNoteInput: () => null }))
-vi.mock('@/components/app/sheet', () => ({ VoucherListSheet: () => null }))
+vi.mock('@/components/app/input', () => ({ CartOrderNoteRow: () => null }))
 vi.mock('../components', () => ({
   CartActions: () => <div>stub-cart-actions</div>,
   CartEmpty: () => <div data-testid="cart-empty">stub-cart-empty</div>,
   CartErrorBoundary: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   CartItemRow: () => <div>stub-cart-item-row</div>,
   CartSummary: () => <div>stub-cart-summary</div>,
+  CartVoucherRow: () => null,
   FulfillmentFields: () => <div>stub-fulfillment-fields</div>,
   OrderTypeTabs: () => <div>stub-order-type-tabs</div>,
 }))

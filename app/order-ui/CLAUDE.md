@@ -41,11 +41,13 @@ Routes are defined in `src/constants/route.ts` and wired in `src/router/index.ts
 
 ### HTTP client
 
-**Use `src/utils/http.unified.ts`**, not `src/utils/http.ts` (that file is commented-out legacy code). The unified client:
-- Attaches the Bearer token from `useAuthStore` automatically.
-- Auto-refreshes the access token when expired (queues concurrent requests, calls `POST /auth/refresh`).
+**Use `src/utils/http.ts`** (exported as `http` from `@/utils`). Token refresh lives in `src/utils/auth-refresh.ts`, server-time tracking in `src/utils/server-clock.ts`. The client:
+- Attaches the latest Bearer token from `useAuthStore` (read after any refresh); without a token the request goes out as a guest.
+- If the access token is expired by server time (`isAccessTokenExpired()`, 5s margin), awaits `refreshSession()` first — single-flight, so concurrent requests share one `POST /auth/refresh`. If it fails, the request is rejected with `SessionRefreshError` (`reason: 'invalid' | 'transient'`) and is not sent.
+- On a 401 for an authenticated request (except public auth endpoints `/auth/login|register|refresh|forgot-password`), refreshes and retries once.
+- Logs out only when the server rejects the refresh token (4xx except 408/429): `refreshSession()` clears auth, shows the toast and saves the current URL in `useCurrentUrlStore`. Network errors, timeouts and 5xx keep the session.
+- Every response's `timestamp` updates the server clock offset (`recordServerTime`).
 - Shows NProgress loading bar unless the request opts out with `doNotShowLoading: true`.
-- On 401 after a failed refresh, clears auth state and redirects to login, preserving the current URL in `useCurrentUrlStore` for post-login redirect.
 
 ### Data fetching pattern
 

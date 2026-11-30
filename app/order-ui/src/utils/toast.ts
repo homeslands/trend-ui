@@ -1,5 +1,8 @@
 import toast from 'react-hot-toast'
 import i18next from 'i18next'
+import moment from 'moment'
+
+import { extractMenuDates } from './menu-sync'
 
 // Map error codes from JSON to corresponding toast messages
 const errorCodes: { [key: number]: string } = {
@@ -255,11 +258,29 @@ const errorCodes: { [key: number]: string } = {
   113004: 'toast.menuItemIsLocked',
   113005: 'toast.updateCurrentStockMustLargerOrEqualExistedCurrentStock',
   113006: 'toast.productNotBelongToAnyChefAreaOfThisBranch',
+  113007: 'toast.menuSlugInvalid',
+  113008: 'toast.menuItemSlugsInvalid',
+  113009: 'toast.menuItemLockStatusInvalid',
+  113010: 'toast.menuItemsNotInMenu',
+  113011: 'toast.lockMenuItemsFailed',
+  113012: 'toast.deleteMenuItemsFailed',
   115007: 'toast.defaultQuantityRequired',
   115008: 'toast.productNotLimit',
   115009: 'toast.duplicateProductName',
   117004: 'toast.createMenuFailed',
   117005: 'toast.updateMenuFailed',
+  117007: 'toast.menuDateExist',
+  117008: 'toast.targetMenuExist',
+  117009: 'toast.duplicateTargetDate',
+  117010: 'toast.targetDateInPast',
+  117011: 'toast.sourceAndTargetMenuSame',
+  117012: 'toast.menuNotSameBranch',
+  117013: 'toast.cloneMenuFailed',
+  117014: 'toast.copyMenuItemsFailed',
+  117015: 'toast.invalidTargetDates',
+  117016: 'toast.invalidSourceMenuSlug',
+  117017: 'toast.invalidCloneMenuOption',
+  117018: 'toast.restoreMenuFailed',
   123004: 'toast.onlyBankTransferCanExport',
   125010: 'toast.errorWhenUpdateStatusTableInScheduler',
   139001: 'toast.roleCreateFailed',
@@ -304,6 +325,7 @@ const errorCodes: { [key: number]: string } = {
   1010033: 'toast.requireCustomPrice',
   1010036: 'toast.invalidCustomQuantity',
   1010037: 'toast.cannotAddItemToAnOrderContainsCustomPriceProduct',
+  1010039: 'toast.orderCannotBeCompleted',
   115010: 'toast.productHasRelation',
   123005: 'toast.initiatePublicPaymentDenied',
   143411: 'toast.userMustBeCustomer',
@@ -367,6 +389,15 @@ const errorCodes: { [key: number]: string } = {
   158006: 'toast.cardPointAlreadyExists',
   158007: 'toast.cardTitleAlreadyExists',
   160201: 'toast.qrTokenIsInvalidOrExpired',
+  160206: 'toast.pointQrNotFound',
+  160207: 'toast.pointQrAlreadyPaid',
+  160208: 'toast.pointQrCancelled',
+  160209: 'toast.pointQrOrderNotPayable',
+  160210: 'toast.pointQrDataRequired',
+  160211: 'toast.pointQrCreateFailed',
+  160212: 'toast.pointQrDataInvalid',
+  160213: 'toast.pointQrDataMismatch',
+  160301: 'toast.registerBlockedAfterDeletion',
   160108: 'toast.printerConnectorAlreadyExistsInThisBranch',
   // `trend` khong goi duoc `shared-user` (HTTP 503 - sai lech D9). Ma chung
   // cua moi loi nay tu buoc 2.4, khai song doi voi `terminal-ui`.
@@ -397,7 +428,53 @@ export function showToast(message: string) {
  * Bản dịch vẫn được ưu tiên: `serverMessage` thường là tiếng Anh và mang giọng
  * kỹ thuật, chỉ dùng khi không còn gì tốt hơn.
  */
+/** Số điện thoại bị khoá đăng ký lại sau khi xoá tài khoản (TRE-484). */
+export const REGISTER_BLOCKED_AFTER_DELETION = 160301
+
+/** Mốc hết khoá trong message của BE, dạng "...until 02/11/2026 08:32". */
+const BLOCKED_UNTIL_PATTERN = /(\d{1,2}\/\d{1,2}\/\d{4}(?:[ ,]+\d{1,2}:\d{2})?)/
+
+export function extractBlockedUntilDate(serverMessage?: string): string | undefined {
+  return serverMessage?.match(BLOCKED_UNTIL_PATTERN)?.[1]
+}
+
+/** Mã lỗi menu mà BE kèm danh sách ngày (YYYY-MM-DD) trong message. */
+const MENU_DATES_MESSAGE_KEYS: { [key: number]: string } = {
+  117007: 'toast.menuDateExistWithDates',
+  117008: 'toast.targetMenuExistWithDates',
+  117010: 'toast.targetDateInPastWithDates',
+}
+
+/**
+ * Câu lỗi cần dữ liệu nằm trong message của BE thay vì một chuỗi dịch cố định.
+ * 160301 kèm mốc hết khoá — bỏ mốc đó đi thì khách không biết bao giờ đăng ký lại được,
+ * mà giữ nguyên message của BE thì khách Việt đọc câu tiếng Anh.
+ */
+export function getDynamicErrorMessage(
+  code: number,
+  serverMessage?: string,
+): string | undefined {
+  const menuDatesKey = MENU_DATES_MESSAGE_KEYS[code]
+  if (menuDatesKey) {
+    const dates = extractMenuDates(serverMessage).map((d) => moment(d).format('DD/MM'))
+    return dates.length
+      ? i18next.t(menuDatesKey, { ns: 'toast', dates: dates.join(', ') })
+      : undefined
+  }
+  if (code !== REGISTER_BLOCKED_AFTER_DELETION) return undefined
+  const until = extractBlockedUntilDate(serverMessage)
+  return until
+    ? i18next.t('toast.registerBlockedAfterDeletionUntil', { ns: 'toast', date: until })
+    : i18next.t('toast.registerBlockedAfterDeletion', { ns: 'toast' })
+}
+
 export function showErrorToast(code: number, serverMessage?: string) {
+  const dynamicMessage = getDynamicErrorMessage(code, serverMessage)
+  if (dynamicMessage) {
+    toast.error(dynamicMessage)
+    return
+  }
+
   const messageKey = errorCodes[code]
   if (messageKey) {
     toast.error(i18next.t(messageKey, { ns: 'toast' }))
@@ -410,6 +487,11 @@ export function showErrorToast(code: number, serverMessage?: string) {
   }
 
   toast.error(i18next.t('toast.requestFailed', { ns: 'toast' }))
+}
+
+/** Key dịch của một mã lỗi nghiệp vụ, cho nơi hiện lỗi ngay trên trang thay vì toast. */
+export function getErrorMessageKey(code: number | undefined): string | undefined {
+  return code == null ? undefined : errorCodes[code]
 }
 
 export function useErrorToast(code: number) {

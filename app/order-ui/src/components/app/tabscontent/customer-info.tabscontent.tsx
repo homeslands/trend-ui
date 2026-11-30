@@ -1,268 +1,200 @@
-import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Copy, ShieldCheck } from 'lucide-react'
+import moment from 'moment'
+import { Check, Lock, Pencil, Trash2 } from 'lucide-react'
 
+import { Button } from '@/components/ui'
 import {
-  Input,
-  Textarea,
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from '@/components/ui'
-import { useIsMobile, useProfile } from '@/hooks'
-import { showToast } from '@/utils'
+  AccountPageHeader,
+  AccountSection,
+  ErrorState,
+  KeyValueList,
+  StatusPill,
+} from '@/components/app/account'
 import {
+  DeleteAccountDialog,
   SendVerifyEmailDialog,
   SendVerifyPhoneNumberDialog,
   UpdateCustomerProfileDialog,
   UpdatePasswordDialog,
-  DeleteAccountDialog,
-} from '../dialog'
-import { useUserStore } from '@/stores'
+} from '@/components/app/dialog'
+import { DESKTOP_ACCOUNT_QUERY, useMediaQuery, useProfile } from '@/hooks'
+import { formatCustomerName } from '@/utils'
 
+const linkClass =
+  'rounded text-sm font-semibold text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary'
+
+/** Thông tin cá nhân: xem dạng chữ, một nút "Sửa thông tin"; mật khẩu / xoá tài khoản ở mục Bảo mật */
 export function CustomerInfoTabsContent() {
-  const isMobile = useIsMobile()
-  const { t } = useTranslation(['profile', 'toast'])
-  const [isVerifyingEmail, setIsVerifyingEmail] = useState(false)
-  const [isVerifyingPhoneNumber, setIsVerifyingPhoneNumber] = useState(false)
-  const { data, refetch } = useProfile()
-  const { emailVerificationStatus, phoneNumberVerificationStatus } = useUserStore()
+  const { t } = useTranslation(['profile'])
+  const isDesktop = useMediaQuery(DESKTOP_ACCOUNT_QUERY)
+  const { data, refetch, isLoading, isError } = useProfile()
+  const profile = data?.result
 
-  // check if emailVerificationStatus is not null, then set isVerifyingEmail to true
-  useEffect(() => {
-    if (emailVerificationStatus?.expiresAt) {
-      setIsVerifyingEmail(true)
-    }
-    if (phoneNumberVerificationStatus?.expiresAt) {
-      setIsVerifyingPhoneNumber(true)
-    }
-  }, [emailVerificationStatus?.expiresAt, phoneNumberVerificationStatus?.expiresAt])
+  const editDialog = (trigger: React.ReactNode) => (
+    <UpdateCustomerProfileDialog userProfile={profile} trigger={trigger} />
+  )
 
-  const handleCopyEmail = () => {
-    if (userProfile?.email) {
-      navigator.clipboard.writeText(userProfile.email)
-      showToast(t('toast.copyEmailSuccess'))
-    }
-  }
+  const verification = (verified: boolean | undefined, dialog: React.ReactNode) =>
+    verified ? (
+      <StatusPill tone="ok">
+        <Check className="h-3 w-3" aria-hidden="true" />
+        {t('profile.account.info.verified')}
+      </StatusPill>
+    ) : (
+      <>
+        <StatusPill tone="danger-solid">{t('profile.account.info.notVerified')}</StatusPill>
+        {dialog}
+      </>
+    )
 
-  const handleCopyPhonenumber = () => {
-    if (userProfile?.phonenumber) {
-      navigator.clipboard.writeText(userProfile.phonenumber)
-      showToast(t('toast.copyPhonenumberSuccess'))
-    }
-  }
-
-  const handleVerifyEmailSuccess = () => {
-    setIsVerifyingEmail(false)
-    refetch()
-  }
-
-  const handleVerifyPhoneNumberSuccess = () => {
-    setIsVerifyingPhoneNumber(false)
-    refetch()
-  }
-
-  const userProfile = data?.result
-  const formFields = {
-    firstName: (
-      <div className="flex flex-col gap-1">
-        <span className="text-sm text-normal">{t('profile.firstName')}</span>
-        <Input
-          value={userProfile?.firstName}
-          readOnly
-          disabled
-          placeholder={`${t('profile.firstName')}`}
-        />
-      </div>
-    ),
-    lastName: (
-      <div className="flex flex-col gap-1">
-        <span className="text-sm text-normal">{t('profile.lastName')}</span>
-        <Input
-          value={userProfile?.lastName}
-          readOnly
-          disabled
-          placeholder={`${t('profile.lastName')}`}
-        />
-      </div>
-    ),
-    email: (
-      <div className="flex flex-col gap-1">
-        <div className="flex gap-2 items-center">
-          <span className="text-sm font-medium">{t('profile.email')}</span>
-          {userProfile?.isVerifiedEmail ? (
-            <div className="flex items-center text-green-500">
-              <ShieldCheck className="w-4 h-4" />
-              <span className="text-xs">{t('profile.verified')}</span>
-            </div>
-          ) : (
-            <div className="flex items-center text-destructive">
-              <span className="text-xs">{isVerifyingEmail ? t('profile.verifyingEmail') : t('profile.notVerified')}</span>
-            </div>
-          )}
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="relative flex-1">
-            <Input
-              value={userProfile?.email}
-              readOnly
-              disabled
-              placeholder={t('profile.email')}
-              className={`border ${userProfile?.isVerifiedEmail ? 'border-green-500 text-green-600 bg-green-50' : 'border-destructive text-destructive bg-destructive/10'} pr-10 cursor-not-allowed dark:bg-gray-800 dark:text-gray-300`}
-            />
-            {userProfile?.email && (
-              <TooltipProvider>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <button
-                      type="button"
-                      onClick={handleCopyEmail}
-                      className="absolute inset-y-0 right-0 flex items-center pr-3 text-gray-500 hover:text-gray-700 dark:hover:text-gray-300"
-                    >
-                      <Copy className="w-4 h-4" />
-                    </button>
-                  </TooltipTrigger>
-                  <TooltipContent side="top">
-                    {t('profile.copyEmail')}
-                  </TooltipContent>
-                </Tooltip>
-              </TooltipProvider>
-            )}
-          </div>
-          {!userProfile?.isVerifiedEmail && (
-            <SendVerifyEmailDialog onSuccess={handleVerifyEmailSuccess} />
-          )}
-        </div>
-      </div>
-    ),
-    phonenumber: (
-      <div className="flex flex-col gap-1">
-        <div className="flex gap-2 items-center">
-          <span className="text-sm font-medium">{t('profile.phoneNumber')}</span>
-          {userProfile?.isVerifiedPhonenumber ? (
-            <div className="flex items-center text-green-500">
-              <ShieldCheck className="w-4 h-4" />
-              <span className="text-xs">{t('profile.verified')}</span>
-            </div>
-          ) : (
-            <div className="flex items-center text-destructive">
-              <span className="text-xs">{isVerifyingPhoneNumber ? t('profile.verifyingPhoneNumber') : t('profile.notVerified')}</span>
-            </div>
-          )}
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="relative flex-1">
-            <Input
-              value={userProfile?.phonenumber}
-              readOnly
-              disabled
-              placeholder={t('profile.phoneNumber')}
-              className={`border ${userProfile?.isVerifiedPhonenumber ? 'border-green-500 text-green-600 bg-green-50' : 'border-destructive text-destructive bg-destructive/10'} pr-10 cursor-not-allowed dark:bg-gray-800 dark:text-gray-300`}
-            />
-            {userProfile?.phonenumber && (
-              <TooltipProvider>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <button
-                      type="button"
-                      onClick={handleCopyPhonenumber}
-                      className="absolute inset-y-0 right-0 flex items-center pr-3 text-gray-500 hover:text-gray-700 dark:hover:text-gray-300"
-                    >
-                      <Copy className="w-4 h-4" />
-                    </button>
-                  </TooltipTrigger>
-                  <TooltipContent side="top">
-                    {t('profile.copyPhonenumber')}
-                  </TooltipContent>
-                </Tooltip>
-              </TooltipProvider>
-            )}
-          </div>
-          {!userProfile?.isVerifiedPhonenumber && (
-            <SendVerifyPhoneNumberDialog onSuccess={handleVerifyPhoneNumberSuccess} />
-          )}
-        </div>
-      </div>
-    ),
-    dob: (
-      <div className="flex flex-col gap-1">
-        <span className="text-sm text-normal">{t('profile.dob')}</span>
-        <Input
-          value={userProfile?.dob ? userProfile.dob : ''}
-          readOnly
-          disabled
-          placeholder={`${t('profile.dob')}`}
-        />
-      </div>
-    ),
-    address: (
-      <div className="flex flex-col gap-1">
-        <span className="text-sm text-normal">{t('profile.address')}</span>
-        <Textarea
-          value={userProfile?.address}
-          readOnly
-          disabled
-          placeholder={`${t('profile.address')}`}
-        />
-      </div>
-    ),
-  }
+  const verifyLink = (
+    <button type="button" className={linkClass}>
+      {t('profile.account.info.verify')}
+    </button>
+  )
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Nút chỉnh sửa và đổi mật khẩu */}
-      <div className="flex gap-4 justify-end">
-        <UpdateCustomerProfileDialog userProfile={userProfile} />
-        <UpdatePasswordDialog />
-        <DeleteAccountDialog />
-      </div>
+      <AccountPageHeader
+        title={t('profile.account.menu.info')}
+        description={t('profile.account.info.description')}
+        actions={
+          isDesktop &&
+          editDialog(
+            <Button type="button" className="gap-2">
+              <Pencil className="h-4 w-4" aria-hidden="true" />
+              {t('profile.account.edit')}
+            </Button>,
+          )
+        }
+      />
 
-      {/* --- DESKTOP --- */}
-      {!isMobile ? (
-        <div className="grid grid-cols-1 gap-6">
-          {Object.keys(formFields).map((key) => (
-            <div key={key}>{formFields[key as keyof typeof formFields]}</div>
-          ))}
-        </div>
+      {isError && !profile ? (
+        <AccountSection>
+          <ErrorState message={t('profile.account.common.loadError')} onRetry={() => refetch()} />
+        </AccountSection>
       ) : (
-        /* --- MOBILE (App-like / Telegram style) --- */
-        <div className="flex flex-col gap-6">
-          {/* Section 1: Basic Info */}
-          <div className="flex flex-col gap-2">
-            <span className="text-[13px] font-semibold text-muted-foreground px-1">
-              {t('profile.basicInfo')}
-            </span>
-            <div className="flex flex-col gap-3 p-4 bg-white rounded-2xl border shadow-sm dark:bg-muted-foreground/10 border-border/10">
-              {formFields.firstName}
-              {formFields.lastName}
-              {formFields.dob}
-            </div>
-          </div>
+        <>
+          <AccountSection
+            title={t('profile.account.info.profile')}
+            action={
+              !isDesktop &&
+              editDialog(
+                <Button type="button" variant="ghost" size="sm" className="gap-1.5">
+                  <Pencil className="h-4 w-4" aria-hidden="true" />
+                  {t('profile.account.edit')}
+                </Button>,
+              )
+            }
+          >
+            <KeyValueList
+              loading={isLoading}
+              items={[
+                { label: t('profile.account.info.fullName'), value: formatCustomerName(profile) },
+                {
+                  label: t('profile.dob'),
+                  value: profile?.dob ? <span className="tabular-nums">{moment(profile.dob).format('DD/MM/YYYY')}</span> : '',
+                  emptyAction: editDialog(
+                    <button type="button" className={linkClass}>
+                      {t('profile.account.info.addDob')}
+                    </button>,
+                  ),
+                },
+                {
+                  label: t('profile.address'),
+                  value: profile?.address,
+                  emptyAction: editDialog(
+                    <button type="button" className={linkClass}>
+                      {t('profile.account.info.addAddress')}
+                    </button>,
+                  ),
+                },
+              ]}
+            />
+          </AccountSection>
 
-          {/* Section 2: Contact Info */}
-          <div className="flex flex-col gap-2">
-            <span className="text-[13px] font-semibold text-muted-foreground px-1">
-              {t('profile.contactInfo')}
-            </span>
-            <div className="flex flex-col gap-3 p-4 bg-white rounded-2xl border shadow-sm dark:bg-muted-foreground/10 border-border/10">
-              {formFields.email}
-              {formFields.phonenumber}
-            </div>
-          </div>
+          <AccountSection title={t('profile.account.info.contact')}>
+            <KeyValueList
+              loading={isLoading}
+              items={[
+                {
+                  label: t('profile.email'),
+                  value: profile?.email && (
+                    <>
+                      <span className="break-all">{profile.email}</span>
+                      {verification(
+                        profile.isVerifiedEmail,
+                        <SendVerifyEmailDialog onSuccess={() => refetch()} trigger={verifyLink} />,
+                      )}
+                    </>
+                  ),
+                  // chưa có email: thêm qua bước xác thực email (nơi duy nhất BE nhận email mới)
+                  emptyAction: (
+                    <SendVerifyEmailDialog
+                      onSuccess={() => refetch()}
+                      trigger={
+                        <button type="button" className={linkClass}>
+                          {t('profile.account.info.addEmail')}
+                        </button>
+                      }
+                    />
+                  ),
+                },
+                {
+                  label: t('profile.phoneNumber'),
+                  value: profile?.phonenumber && (
+                    <>
+                      <span className="tabular-nums">{profile.phonenumber}</span>
+                      {verification(
+                        profile.isVerifiedPhonenumber,
+                        <SendVerifyPhoneNumberDialog onSuccess={() => refetch()} trigger={verifyLink} />,
+                      )}
+                    </>
+                  ),
+                },
+              ]}
+            />
+          </AccountSection>
+        </>
+      )}
 
-          {/* Section 3: Address */}
-          <div className="flex flex-col gap-2">
-            <span className="text-[13px] font-semibold text-muted-foreground px-1">
-              {t('profile.addressInfo')}
-            </span>
-            <div className="flex flex-col gap-3 p-4 bg-white rounded-2xl border shadow-sm dark:bg-muted-foreground/10 border-border/10">
-              {formFields.address}
+      <AccountSection title={t('profile.account.info.security')}>
+        <div>
+          <div className="divider-inset flex items-center gap-3 px-4 py-3 [--divider-inset:46px]">
+            <Lock className="h-[18px] w-[18px] shrink-0 text-muted-foreground" aria-hidden="true" />
+            <div className="min-w-0 flex-1">
+              <div className="font-medium">{t('profile.account.info.password')}</div>
+              <div className="text-sm text-muted-foreground">{t('profile.account.info.passwordHint')}</div>
             </div>
+            <UpdatePasswordDialog
+              trigger={
+                <Button type="button" variant="outline" size="sm">
+                  {t('profile.account.info.change')}
+                </Button>
+              }
+            />
+          </div>
+          <div className="divider-inset flex items-center gap-3 px-4 py-3 [--divider-inset:46px]">
+            <Trash2 className="h-[18px] w-[18px] shrink-0 text-destructive" aria-hidden="true" />
+            <div className="min-w-0 flex-1">
+              <div className="font-medium text-destructive">{t('profile.account.info.deleteTitle')}</div>
+              <div className="text-sm text-destructive/70">{t('profile.account.info.deleteHint')}</div>
+            </div>
+            <DeleteAccountDialog
+              trigger={
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="shrink-0 border-destructive text-destructive hover:bg-destructive/10 hover:text-destructive"
+                >
+                  {t('profile.account.info.deleteAction')}
+                </Button>
+              }
+            />
           </div>
         </div>
-      )}
+      </AccountSection>
     </div>
   )
-
 }

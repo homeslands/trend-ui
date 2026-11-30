@@ -95,12 +95,15 @@ import {
 } from '@/components/ui/select'
 import { Role, SystemLockFeatureGroup, SystemLockFeatureType, SystemLockFeatureChild } from '@/constants'
 import { useGetSystemFeatureFlagsByGroup } from '@/hooks'
+import { OrderTypeSegmentedControl } from './order-type-segmented'
 
 interface OrderTypeSelectProps {
   typeOrder?: string
+  /** `segmented`: hàng nút bấm như giỏ tạo đơn của nhân viên; mặc định dropdown */
+  variant?: 'select' | 'segmented'
 }
 
-export default function OrderTypeSelect({ typeOrder }: OrderTypeSelectProps) {
+export default function OrderTypeSelect({ typeOrder, variant = 'select' }: OrderTypeSelectProps) {
   const { t } = useTranslation('menu')
   const { userInfo } = useUserStore()
   const { getTheme } = useThemeStore()
@@ -200,6 +203,10 @@ export default function OrderTypeSelect({ typeOrder }: OrderTypeSelectProps) {
 
   const handleChange = (value: OrderTypeEnum) => {
     setDraftType(value as OrderTypeEnum)
+  }
+
+  if (variant === 'segmented') {
+    return <OrderTypeSegmentedControl orderTypes={orderTypes} value={selectedValue} onChange={handleChange} />
   }
 
   return (

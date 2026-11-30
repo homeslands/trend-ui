@@ -1,13 +1,13 @@
 import SystemMenusInUpdateOrder from '@/app/system/menu/components/system-menus-in-update-order'
-import { ISpecificMenu } from '@/types'
+import { IGroupedMenuItem } from '@/types'
 
-export function SystemMenuInUpdateOrderTabscontent({ menu, isLoading, onSubmit }: { menu?: ISpecificMenu, isLoading?: boolean, onSubmit?: () => void }) {
+export function SystemMenuInUpdateOrderTabscontent({ groupedItems, isLoading }: { groupedItems: IGroupedMenuItem[], isLoading?: boolean }) {
 
   return (
     <div
       className={`flex flex-col w-full`}
     >
-      <SystemMenusInUpdateOrder menu={menu} isLoading={isLoading} onSubmit={onSubmit} />
+      <SystemMenusInUpdateOrder groupedItems={groupedItems} isLoading={isLoading} />
     </div>
   )
 }

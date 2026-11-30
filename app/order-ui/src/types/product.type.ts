@@ -98,6 +98,7 @@ export interface IUpdateProductRequest {
 
 export interface ICreateProductVariantRequest {
   price: number
+  costPrice?: number
   size: string //Slug of size of the product
   product: string //Slug of the product
 }

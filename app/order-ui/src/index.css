@@ -1791,3 +1791,35 @@ input[type='number']::-webkit-outer-spin-button {
     animation: none;
   }
 }
+/* Đường kẻ giữa các dòng kiểu iOS: bắt đầu từ chỗ chữ (thụt trái theo --divider-inset), không chạy hết hàng.
+   Dòng đầu tiên trong nhóm không có kẻ. Dùng: class="divider-inset [--divider-inset:64px]" */
+.divider-inset {
+  position: relative;
+}
+.divider-inset::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: var(--divider-inset, 16px);
+  height: 1px;
+  background: hsl(var(--border));
+  pointer-events: none;
+}
+.divider-inset:first-child::before {
+  display: none;
+}
+/* Kẻ dưới (vd. dưới tiêu đề nhóm) cũng thụt trái */
+.divider-inset-b {
+  position: relative;
+}
+.divider-inset-b::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  left: var(--divider-inset, 16px);
+  height: 1px;
+  background: hsl(var(--border));
+  pointer-events: none;
+}

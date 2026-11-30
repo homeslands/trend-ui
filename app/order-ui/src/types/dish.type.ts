@@ -1,4 +1,4 @@
-import { PaymentMethod, paymentStatus, PrinterJobStatus, PrinterJobType } from '@/constants'
+import { PaymentMethod, paymentStatus, PrinterJobStatus, PrinterJobType, PointPaymentType } from '@/constants'
 import { IBase } from './base.type'
 // import { ICatalog } from './catalog.type'
 import { IProduct, IProductVariant } from './product.type'
@@ -182,6 +182,21 @@ export interface IOrderOwner {
   role: IRole
 }
 
+/** Người quét QR trả xu cho đơn — có thể không phải chủ đơn (trả hộ). */
+export interface IPointPaymentQrPayer {
+  slug: string
+  phonenumber: string
+  firstName?: string
+  lastName?: string
+}
+
+/** Thông tin QR xu của một payment; BE trả null khi payment không trả qua QR xu. */
+export interface IPointPaymentQrInfo {
+  status: string
+  paidAt?: string
+  paidBy?: IPointPaymentQrPayer
+}
+
 export interface IPayment extends IBase {
   paymentMethod: string
   message: string
@@ -191,6 +206,7 @@ export interface IPayment extends IBase {
   transactionId: string
   statusCode: paymentStatus
   statusMessage: string
+  pointPaymentQr?: IPointPaymentQrInfo | null
 }
 
 export interface IOrderPrinterInvoices extends IBase {
@@ -415,6 +431,7 @@ export interface IInitiatePaymentRequest {
   transactionId?: string
   membershipCard?: string
   qrToken?: string
+  pointPaymentType?: PointPaymentType
 }
 
 export interface IInitiatePaymentResponse {

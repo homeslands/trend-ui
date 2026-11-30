@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
@@ -32,6 +32,8 @@ const appliedVoucher = {
 const newVoucher = { slug: 'moi-quet', code: 'NEW', ...usableVoucherFields }
 
 let resolveWith: typeof appliedVoucher = newVoucher
+// Danh sách voucher trả về từ API; mặc định rỗng như các test quét QR cần.
+const voucherListData: { value: unknown } = { value: undefined }
 
 vi.mock('@/components/app/button', () => ({
   VoucherQrScanButton: ({
@@ -80,7 +82,7 @@ vi.mock('@/hooks', async () => ({
     mutate: (_param: unknown, options?: { onSuccess?: () => void }) =>
       options?.onSuccess?.(),
   }),
-  useVouchersForOrder: () => ({ data: undefined }),
+  useVouchersForOrder: () => ({ data: voucherListData.value }),
 }))
 
 const removeVoucher = vi.fn()
@@ -240,6 +242,54 @@ describe('StaffVoucherListSheet — quét QR (Task 5)', () => {
       // phải tự tra danh sách ở chỗ khác.
       hintItems: ['Khác'],
     })
+    expect(addVoucher).not.toHaveBeenCalled()
+    expect(removeVoucher).not.toHaveBeenCalled()
+  }, SLOW_RENDER_TIMEOUT_MS)
+})
+
+describe('StaffVoucherListSheet — chọn rồi bấm Hoàn tất', () => {
+  beforeEach(() => {
+    voucherListData.value = {
+      result: { items: [appliedVoucher, newVoucher], page: 1, hasNext: false },
+    }
+  })
+  afterEach(() => {
+    voucherListData.value = undefined
+  })
+
+  it('bấm vào thẻ chỉ đánh dấu chọn; bấm Hoàn tất mới áp', async () => {
+    render(<StaffVoucherListSheet />)
+    await userEvent.click(screen.getByRole('button', { name: /voucher/i }))
+    await screen.findAllByTestId('voucher-ticket-card')
+
+    // id ô chọn = slug voucher (xem VoucherTicketCard)
+    await userEvent.click(document.getElementById(newVoucher.slug)!)
+    expect(addVoucher).not.toHaveBeenCalled()
+
+    await userEvent.click(screen.getByRole('button', { name: 'voucher.complete' }))
+    expect(addVoucher).toHaveBeenCalledWith(expect.objectContaining({ slug: newVoucher.slug }))
+    expect(showToast).toHaveBeenCalledWith('toast.applyVoucherSuccess')
+  }, SLOW_RENDER_TIMEOUT_MS)
+
+  it('bỏ chọn voucher đang áp rồi bấm Hoàn tất thì gỡ voucher', async () => {
+    render(<StaffVoucherListSheet />)
+    await userEvent.click(screen.getByRole('button', { name: /voucher/i }))
+    await screen.findAllByTestId('voucher-ticket-card')
+
+    await userEvent.click(document.getElementById(appliedVoucher.slug)!)
+    expect(removeVoucher).not.toHaveBeenCalled()
+
+    await userEvent.click(screen.getByRole('button', { name: 'voucher.complete' }))
+    expect(removeVoucher).toHaveBeenCalled()
+    expect(addVoucher).not.toHaveBeenCalled()
+  }, SLOW_RENDER_TIMEOUT_MS)
+
+  it('không đổi gì mà bấm Hoàn tất thì chỉ đóng sheet', async () => {
+    render(<StaffVoucherListSheet />)
+    await userEvent.click(screen.getByRole('button', { name: /voucher/i }))
+    await screen.findAllByTestId('voucher-ticket-card')
+
+    await userEvent.click(screen.getByRole('button', { name: 'voucher.complete' }))
     expect(addVoucher).not.toHaveBeenCalled()
     expect(removeVoucher).not.toHaveBeenCalled()
   }, SLOW_RENDER_TIMEOUT_MS)

@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useState, cloneElement, isValidElement, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { Loader2, ShoppingCart } from 'lucide-react'
+import { Loader2, Phone } from 'lucide-react'
 
 import {
   Button,
@@ -19,23 +19,19 @@ import { showToast } from '@/utils'
 import { QUERYKEY } from '@/constants'
 import { useUserStore } from '@/stores'
 
-export default function SendVerifyPhoneNumberDialog({ onSuccess }: { onSuccess: () => void }) {
+/** `trigger`: nút mở tuỳ biến (thay nút "Xác thực" mặc định) */
+export default function SendVerifyPhoneNumberDialog({ onSuccess, trigger }: { onSuccess: () => void; trigger?: ReactNode }) {
   const queryClient = useQueryClient()
   const { userInfo, setPhoneNumberVerificationStatus, phoneNumberVerificationStatus } = useUserStore()
-  const { t } = useTranslation(['profile', 'common'])
+  const { t } = useTranslation(['profile', 'common', 'toast'])
   const [isOpen, setIsOpen] = useState(false)
   const [otpValue, setOtpValue] = useState('')
   const [isVerifyingOtp, setIsVerifyingOtp] = useState(false)
-  const { mutate: verifyPhoneNumber } = useVerifyPhoneNumber()
+  const { mutate: verifyPhoneNumber, isPending: isSendingPhone } = useVerifyPhoneNumber()
   const { mutate: confirmPhoneNumberVerification, isPending: isConfirmingPhoneNumberVerification } = useConfirmPhoneNumberVerification()
   const { mutate: resendPhoneNumberVerification, isPending: isResendingPhoneNumberVerification } = useResendPhoneNumberVerification()
 
-  // use useEffect to check if phoneNumberVerificationStatus is not null, then set isOpen to true
-  useEffect(() => {
-    if (phoneNumberVerificationStatus?.expiresAt) {
-      setIsOpen(true)
-    }
-  }, [phoneNumberVerificationStatus?.expiresAt])
+  // Không tự mở khi vào trang dù còn mã đã gửi; khách tự mở lại thì vào thẳng bước nhập mã
 
   const handleOpenDialog = () => {
     setIsOpen(true)
@@ -56,7 +52,7 @@ export default function SendVerifyPhoneNumberDialog({ onSuccess }: { onSuccess: 
         setPhoneNumberVerificationStatus({
           expiresAt: response.result.expiresAt
         })
-        showToast(t('toast.sendVerifyPhoneNumberSuccess'))
+        showToast(t('toast.sendVerifyPhoneNumberSuccess', { ns: 'toast' }))
         // Don't close dialog, show OTP input instead
       },
     })
@@ -65,7 +61,7 @@ export default function SendVerifyPhoneNumberDialog({ onSuccess }: { onSuccess: 
   const handleVerifyOtp = async () => {
 
     if (otpValue.length !== 6) {
-      showToast(t('toast.invalidOtp'))
+      showToast(t('toast.invalidOtp', { ns: 'toast' }))
       return
     }
 
@@ -97,7 +93,7 @@ export default function SendVerifyPhoneNumberDialog({ onSuccess }: { onSuccess: 
         setPhoneNumberVerificationStatus({
           expiresAt: response.result.expiresAt
         })
-        showToast(t('toast.resendVerifyPhoneNumberSuccess'))
+        showToast(t('toast.resendVerifyPhoneNumberSuccess', { ns: 'toast' }))
         setOtpValue('')
       },
     })
@@ -114,16 +110,22 @@ export default function SendVerifyPhoneNumberDialog({ onSuccess }: { onSuccess: 
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
       <DialogTrigger asChild className="flex justify-start w-fit">
+        {trigger ? (
+          isValidElement<{ onClick?: () => void }>(trigger)
+          ? cloneElement(trigger, { onClick: handleOpenDialog })
+          : trigger
+        ) : (
         <Button className="gap-1 px-2 text-sm" onClick={() => handleOpenDialog()}>
           <span className="text-xs sm:text-sm">{t('profile.verify')}</span>
         </Button>
+        )}
       </DialogTrigger>
 
       <DialogContent className="max-w-[22rem] rounded-md px-6 sm:max-w-[36rem]">
         <DialogHeader>
           <DialogTitle className="pb-4 border-b">
             <div className="flex items-center gap-2 text-primary">
-              <ShoppingCart className="w-6 h-6" />
+              <Phone className="w-6 h-6" />
               {t('profile.verifyPhoneNumber')}
             </div>
           </DialogTitle>
@@ -193,9 +195,10 @@ export default function SendVerifyPhoneNumberDialog({ onSuccess }: { onSuccess: 
                 <Button
                   onClick={handleSubmit}
                   className="w-full"
-                  disabled={isConfirmingPhoneNumberVerification || isResendingPhoneNumberVerification}
+                  disabled={isSendingPhone || isConfirmingPhoneNumberVerification || isResendingPhoneNumberVerification}
+                  aria-busy={isSendingPhone}
                 >
-                  {isConfirmingPhoneNumberVerification || isResendingPhoneNumberVerification ? (
+                  {isSendingPhone || isConfirmingPhoneNumberVerification || isResendingPhoneNumberVerification ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
                   ) : (
                     t('profile.sendVerifyPhoneNumber')

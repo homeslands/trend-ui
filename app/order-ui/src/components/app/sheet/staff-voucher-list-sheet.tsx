@@ -3,8 +3,6 @@ import moment from 'moment'
 import { useTranslation } from 'react-i18next'
 import {
   ChevronRight,
-  Copy,
-  Ticket,
   TicketPercent,
 } from 'lucide-react'
 
@@ -17,28 +15,19 @@ import {
   Button,
   ScrollArea,
   Input,
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
   Label,
   SheetFooter,
-  Popover,
-  PopoverTrigger,
-  PopoverContent,
-  Progress,
-  Badge,
 } from '@/components/ui'
 import { VoucherQrScanButton } from '@/components/app/button'
+import { VoucherTicketCard } from '@/components/app/card'
 import {
-  useIsMobile,
   usePagination,
   useViewportHeight,
   useSpecificVoucher,
   useValidateVoucher,
   useVouchersForOrder,
 } from '@/hooks'
-import { formatCurrency, isVoucherApplicableToCartItems, showErrorToast, showToast, normalizeVoucherCartLines } from '@/utils'
+import {  isVoucherApplicableToCartItems, showErrorToast, showToast, normalizeVoucherCartLines } from '@/utils'
 import { isVoucherExpired, isVoucherInActiveTimeWindow } from '@/utils/voucher-time'
 import {
   IValidateVoucherRequest,
@@ -50,7 +39,6 @@ import { useOrderFlowStore, useThemeStore, useUserStore } from '@/stores'
 import { APPLICABILITY_RULE, Role, VOUCHER_TYPE, VOUCHER_USAGE_FREQUENCY_UNIT } from '@/constants'
 
 export default function StaffVoucherListSheet() {
-  const isMobile = useIsMobile()
   const viewportHeight = useViewportHeight()
   const { getTheme } = useThemeStore()
   const { t } = useTranslation(['voucher'])
@@ -64,6 +52,8 @@ export default function StaffVoucherListSheet() {
   const [localVoucherList, setLocalVoucherList] = useState<IVoucher[]>([])
   const [selectedVoucher, setSelectedVoucher] = useState<string>('')
   const [appliedVoucher, setAppliedVoucher] = useState<string>('')
+  // Voucher đang tick trong sheet; chỉ áp / gỡ khi bấm "Hoàn tất"
+  const [tempSelectedVoucher, setTempSelectedVoucher] = useState<string>('')
   // Pagination state for load more
   const [currentPage, setCurrentPage] = useState(1)
   const [hasMore, setHasMore] = useState(true)
@@ -181,6 +171,35 @@ export default function StaffVoucherListSheet() {
       }
     }
   }, [cartItems, removeVoucher, addVoucher, setAppliedVoucher, setSelectedVoucher, setSheetOpen, tToast, validateVoucher, isVoucherSelected, isCustomerOwner, userInfo?.slug])
+
+  // Mỗi lần mở sheet (hoặc voucher trên đơn đổi): ô chọn khớp với voucher đang áp
+  useEffect(() => {
+    setTempSelectedVoucher(cartItems?.voucher?.slug ?? '')
+  }, [sheetOpen, cartItems?.voucher?.slug])
+
+  const handleCompleteSelection = () => {
+    const currentVoucher = cartItems?.voucher
+
+    if (!tempSelectedVoucher) {
+      // Bỏ tick voucher đang áp → gỡ (handleToggleVoucher đi nhánh gỡ)
+      if (currentVoucher) handleToggleVoucher(currentVoucher)
+      setSheetOpen(false)
+      return
+    }
+
+    if (currentVoucher?.slug === tempSelectedVoucher) {
+      setSheetOpen(false)
+      return
+    }
+
+    const selectedVoucherData = localVoucherList.find((v) => v.slug === tempSelectedVoucher)
+    if (!selectedVoucherData) {
+      showErrorToast(1000)
+      return
+    }
+    // Voucher chưa áp → handleToggleVoucher đi nhánh áp (validate rồi đóng sheet)
+    handleToggleVoucher(selectedVoucherData)
+  }
 
   const handleQrResolved = useCallback(
     (voucher: IVoucher) => {
@@ -551,278 +570,31 @@ export default function StaffVoucherListSheet() {
     return firstError?.message || ''
   }
 
-  const renderVoucherCard = (voucher: IVoucher) => {
-    const usagePercentage = (voucher.remainingUsage / voucher.maxUsage) * 100
+  // Món trong đơn — món áp dụng của voucher trùng thì in đậm trong phần điều kiện
+  const cartProductSlugs = new Set(
+    nonGiftOrderItems.map((item) => item.productSlug || item.slug).filter((slug): slug is string => !!slug),
+  )
 
-    // Hiển thị thời gian theo endDate thực tế (cho badge)
-    const expiryTextForBadge = (endDate: string) => {
-      const now = moment()
-      const end = moment.utc(endDate).local() // Convert UTC to local timezone
-      const diff = moment.duration(end.diff(now))
-
-      if (diff.asSeconds() <= 0) {
-        // Hết hạn thì fix cứng 0h 0m
-        return t('voucher.expiresInHoursMinutes', { hours: 0, minutes: 0 })
-      }
-
-      if (diff.asHours() < 24) {
-        // Dưới 24h: hiển thị "X giờ Y phút"
-        const hours = Math.floor(diff.asHours())
-        const minutes = Math.floor(diff.asMinutes()) % 60
-        return t('voucher.expiresInHoursMinutes', { hours, minutes })
-      }
-
-      // Từ 24h trở lên: hiển thị "X ngày Y giờ Z phút"
-      const days = Math.floor(diff.asDays())
-      const hours = Math.floor(diff.asHours()) % 24
-      const minutes = Math.floor(diff.asMinutes()) % 60
-      return t('voucher.expiresInDaysHoursMinutes', { days, hours, minutes })
-    }
-
-    // Hiển thị thời gian cộng thêm 30 phút (cho list - có thể dùng sau)
-    // const _expiryText = (endDate: string) => {
-    //   const now = moment()
-    //   const end = moment.utc(endDate).local().add(30, 'minutes') // Cộng thêm 30 phút
-    //   const diff = moment.duration(end.diff(now))
-
-    //   if (diff.asSeconds() <= 0) {
-    //     // Hết hạn thì fix cứng 0h 0m
-    //     return t('voucher.expiresInHoursMinutes', { hours: 0, minutes: 0 })
-    //   }
-
-    //   if (diff.asHours() < 24) {
-    //     // Dưới 24h: hiển thị "X giờ Y phút"
-    //     const hours = Math.floor(diff.asHours())
-    //     const minutes = Math.floor(diff.asMinutes()) % 60
-    //     return t('voucher.expiresInHoursMinutes', { hours, minutes })
-    //   }
-
-    //   // Từ 24h trở lên: hiển thị "X ngày Y giờ Z phút"
-    //   const days = Math.floor(diff.asDays())
-    //   const hours = Math.floor(diff.asHours()) % 24
-    //   const minutes = Math.floor(diff.asMinutes()) % 60
-    //   return t('voucher.expiresInDaysHoursMinutes', { days, hours, minutes })
-    // }
-    const isValid = isVoucherValid(voucher)
-    const errorMessage = getVoucherErrorMessage(voucher)
-    const cartFixHint = getVoucherCartFix(voucher)?.hint
-    const isOutOfStockError = errorMessage === t('voucher.outOfStock')
-    const baseCardClass = `grid h-40 grid-cols-8 gap-2 p-2 rounded-md sm:h-36 relative
-    ${isVoucherSelected(voucher.slug)
-        ? `bg-${getTheme() === 'light' ? 'primary/10' : 'black'} border-primary`
-        : `${getTheme() === 'light' ? 'bg-white' : 'border'}`
-      }
-    border border-muted-foreground/50
-    ${voucher.remainingUsage === 0 ? 'opacity-50' : ''}
-    ${!isValid ? 'opacity-60' : ''}
-  `
-
-    return (
-      <div className={baseCardClass} key={voucher.slug}>
-        {/* Overlay mờ cho voucher không hợp lệ */}
-        {!isValid && (
-          <div className="absolute inset-0 z-10 rounded-md pointer-events-none bg-muted-foreground/10" />
-        )}
-        <div
-          className={`flex col-span-2 justify-center items-center w-full rounded-md bg-primary`}
-        >
-          <Ticket size={56} className="text-white" />
-        </div>
-        <div className="flex flex-col col-span-6 justify-between w-full">
-          <div className="flex flex-col gap-1">
-            <span className="text-sm font-bold text-muted-foreground">
-              {voucher.title}
-            </span>
-            <span className="text-xs text-muted-foreground/80">
-              {t('voucher.minOrderValue')}: {formatCurrency(voucher.minOrderValue)}
-            </span>
-            <span className="text-xs italic text-destructive">
-              {errorMessage}
-            </span>
-            {cartFixHint && (
-              <span className="text-xs italic text-muted-foreground">
-                {cartFixHint}
-              </span>
-            )}
-          </div>
-          <div className="flex gap-2 justify-between items-center">
-            <div className="flex flex-col gap-1 w-full">
-              <span className="text-xs text-muted-foreground">
-                {isOutOfStockError
-                  ? <span className="text-xs italic text-destructive">
-                    {t('voucher.outOfStock')}
-                  </span>
-                  : `${t('voucher.remainingUsage')}: ${Math.round(usagePercentage)}%`}
-              </span>
-              {voucher.remainingUsage > 0 && (
-                <Progress value={usagePercentage} className="h-1" />
-              )}
-            </div>
-          </div>
-          <div className="flex gap-2 items-center w-full">
-            <Badge variant="outline" className="text-xs font-normal truncate text-primary border-primary w-fit">
-              {expiryTextForBadge(voucher.endDate)}
-            </Badge>
-            {!isMobile ? (
-              <TooltipProvider delayDuration={100}>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <span className="text-xs font-thin text-muted-foreground/80">
-                      {t('voucher.condition')}
-                    </span>
-                  </TooltipTrigger>
-                  <TooltipContent
-                    side="bottom"
-                    className={`w-[18rem] p-4 bg-${getTheme() === 'light' ? 'white' : 'black'} rounded-md text-muted-foreground shadow-md`}
-                  >
-                    <div className="flex flex-col gap-4 justify-between">
-                      <div className="grid grid-cols-5">
-                        <span className="col-span-2 text-muted-foreground/70">
-                          {t('voucher.code')}
-                        </span>
-                        <span className="flex col-span-3 gap-1 items-center">
-                          {voucher.code}
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="w-4 h-4"
-                            onClick={() => handleCopyCode(voucher?.code)}
-                          >
-                            <Copy className="w-4 h-4 text-primary" />
-                          </Button>
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-5">
-                        <span className="col-span-2 text-muted-foreground/70">
-                          {t('voucher.endDate')}
-                        </span>
-                        <span className="col-span-3">
-                          {moment(voucher.endDate).format('HH:mm DD/MM/YYYY')}
-                        </span>
-                      </div>
-                      <div className="flex flex-col gap-1">
-                        <span className="text-muted-foreground/70">
-                          {t('voucher.condition')}
-                        </span>
-                        <ul className="col-span-3 pl-4 list-disc">
-                          <li>
-                            {t('voucher.minOrderValue')}:{' '}
-                            {formatCurrency(voucher.minOrderValue)}
-                          </li>
-                          {voucher.isVerificationIdentity && (
-                            <li>
-                              {t('voucher.needVerifyIdentity')}
-                            </li>
-                          )}
-                          {voucher.numberOfUsagePerUser && (
-                            <li>
-                              {t('voucher.numberOfUsagePerUser')}:{' '}
-                              {voucher.numberOfUsagePerUser}
-                            </li>
-                          )}
-                          {voucher.voucherProducts && voucher.voucherProducts.length > 0 && (
-                            <li>
-                              {t('voucher.products')}: {voucher.voucherProducts.map(vp => vp.product.name).join(', ')}
-                            </li>
-                          )}
-                          {voucher.maxItems && voucher.maxItems > 0 && (
-                            <li>
-                              {t('voucher.maxItemsDetail', { value: voucher.maxItems })}
-                            </li>
-                          )}
-                          {getUsageFrequencyText(voucher) && (
-                            <li>
-                              {t('voucher.usageFrequencyUnit')}: {getUsageFrequencyText(voucher)}
-                            </li>
-                          )}
-                        </ul>
-                      </div>
-                    </div>
-                  </TooltipContent>
-                </Tooltip>
-              </TooltipProvider>
-            ) : (
-              <Popover>
-                <PopoverTrigger asChild>
-                  <span className="text-xs font-thin text-muted-foreground/80">
-                    {t('voucher.condition')}
-                  </span>
-                </PopoverTrigger>
-                <PopoverContent
-                  className={`mr-2 w-[20rem] p-4 bg-${getTheme() === 'light' ? 'white' : 'black'} rounded-md text-muted-foreground shadow-md`}
-                >
-                  <div className="flex flex-col gap-4 justify-between text-xs sm:text-sm">
-                    <div className="grid grid-cols-5">
-                      <span className="col-span-2 text-muted-foreground/70">
-                        {t('voucher.code')}
-                      </span>
-                      <span className="flex col-span-3 gap-1 items-center">
-                        {voucher.code}
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="w-4 h-4"
-                          onClick={() => handleCopyCode(voucher?.code)}
-                        >
-                          <Copy className="w-4 h-4 text-primary" />
-                        </Button>
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-5">
-                      <span className="col-span-2 text-muted-foreground/70">
-                        {t('voucher.endDate')}
-                      </span>
-                      <span className="col-span-3">
-                        {moment(voucher.endDate).format('HH:mm DD/MM/YYYY')}
-                      </span>
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      <span className="text-muted-foreground/70">
-                        {t('voucher.condition')}
-                      </span>
-                      <ul className="col-span-3 pl-4 list-disc">
-                        <li>
-                          {t('voucher.minOrderValue')}:{' '}
-                          {formatCurrency(voucher.minOrderValue)}
-                        </li>
-                        {voucher.isVerificationIdentity && (
-                          <li>
-                            {t('voucher.needVerifyIdentity')}
-                          </li>
-                        )}
-                        {voucher.numberOfUsagePerUser && (
-                          <li>
-                            {t('voucher.numberOfUsagePerUser')}:{' '}
-                            {voucher.numberOfUsagePerUser}
-                          </li>
-                        )}
-                        {voucher.voucherProducts && voucher.voucherProducts.length > 0 && (
-                          <li>
-                            {t('voucher.products')}: {voucher.voucherProducts.map(vp => vp.product.name).join(', ')}
-                          </li>
-                        )}
-                        {voucher.maxItems && voucher.maxItems > 0 && (
-                          <li>
-                            {t('voucher.maxItemsDetail', { value: voucher.maxItems })}
-                          </li>
-                        )}
-                        {getUsageFrequencyText(voucher) && (
-                          <li>
-                            {t('voucher.usageFrequencyUnit')}: {getUsageFrequencyText(voucher)}
-                          </li>
-                        )}
-                      </ul>
-                    </div>
-                  </div>
-                </PopoverContent>
-              </Popover>
-            )}
-          </div>
-
-        </div>
-      </div>
-    )
-  }
+  // Thẻ dạng vé dùng chung cho mọi sheet chọn voucher (components/app/card/voucher-ticket-card)
+  const renderVoucherCard = (voucher: IVoucher) => (
+    <VoucherTicketCard
+      key={voucher.slug}
+      voucher={voucher}
+      isValid={isVoucherValid(voucher)}
+      errorMessage={getVoucherErrorMessage(voucher)}
+      hint={getVoucherCartFix(voucher)?.hint}
+      isSelected={tempSelectedVoucher === voucher.slug}
+      isCurrentlyApplied={cartItems?.voucher?.slug === voucher.slug}
+      cartProductSlugs={cartProductSlugs}
+      usageFrequencyText={getUsageFrequencyText(voucher) || undefined}
+      onCopyCode={handleCopyCode}
+      selection={{
+        mode: 'checkbox',
+        checked: tempSelectedVoucher === voucher.slug,
+        onCheckedChange: (checked) => setTempSelectedVoucher(checked ? voucher.slug : ''),
+      }}
+    />
+  )
 
   return (
     <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
@@ -908,62 +680,38 @@ export default function StaffVoucherListSheet() {
             {/* Voucher list */}
             <div>
               <div className="flex justify-between items-center py-4">
-                <Label className="text-md text-muted-foreground">
-                  {t('voucher.list')}
+                <Label className="text-sm font-semibold">
+                  {t('voucher.availableVouchers')} ({localVoucherList.filter((v) => isVoucherValid(v)).length})
                 </Label>
                 <span className="text-xs text-muted-foreground">
                   {t('voucher.maxApply')}: 1
                 </span>
               </div>
-              <div className="grid grid-cols-1 gap-4 pb-4">
+              <div className="grid grid-cols-1 gap-3 px-0.5 pb-4">
                 {localVoucherList && localVoucherList.length > 0 ? (
                   (() => {
-                    // Sắp xếp voucher: hợp lệ trước, không hợp lệ sau
+                    // Hợp lệ trước, không hợp lệ sau
                     const validVouchers = localVoucherList.filter(voucher => isVoucherValid(voucher))
                     const invalidVouchers = localVoucherList.filter(voucher => !isVoucherValid(voucher))
 
                     return (
                       <>
-                        {/* Voucher hợp lệ */}
                         {validVouchers.length > 0 ? (
-                          validVouchers.map((voucher) =>
-                            <div key={voucher.slug} className="relative">
-                              {renderVoucherCard(voucher)}
-                              {/* Button cho staff voucher - luôn hiển thị */}
-                              <div className="absolute right-2 bottom-2">
-                                <Button
-                                  onClick={() => handleToggleVoucher(voucher)}
-                                  variant={
-                                    isVoucherSelected(voucher.slug) ? 'destructive' : 'default'
-                                  }
-                                  size="sm"
-                                >
-                                  {isVoucherSelected(voucher.slug)
-                                    ? t('voucher.remove')
-                                    : t('voucher.use')}
-                                </Button>
-                              </div>
-                            </div>
-                          )
+                          validVouchers.map((voucher) => renderVoucherCard(voucher))
                         ) : (
                           <div className="py-4 text-center text-muted-foreground">
                             {t('voucher.noVoucher')}
                           </div>
                         )}
 
-                        {/* Voucher không khả dụng */}
                         {invalidVouchers.length > 0 && (
                           <>
                             <div className="flex items-center py-2 mt-4">
-                              <Label className="text-sm text-muted-foreground/70">
-                                {t('voucher.invalidVoucher')}
+                              <Label className="text-sm font-semibold text-muted-foreground">
+                                {t('voucher.invalidVoucher')} ({invalidVouchers.length})
                               </Label>
                             </div>
-                            {invalidVouchers.map((voucher) =>
-                              <div key={voucher.slug}>
-                                {renderVoucherCard(voucher)}
-                              </div>
-                            )}
+                            {invalidVouchers.map((voucher) => renderVoucherCard(voucher))}
                           </>
                         )}
                       </>
@@ -989,7 +737,7 @@ export default function StaffVoucherListSheet() {
             </div>
           </ScrollArea>
           <SheetFooter className="shrink-0 p-4">
-            <Button className="w-full" onClick={() => setSheetOpen(false)}>
+            <Button className="w-full" onClick={() => handleCompleteSelection()}>
               {t('voucher.complete')}
             </Button>
           </SheetFooter>

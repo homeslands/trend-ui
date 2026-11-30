@@ -78,6 +78,8 @@ import viBooking from '@/locales/vi/booking.json'
 import viCampaign from '@/locales/vi/campaign.json'
 import enBooking from '@/locales/en/booking.json'
 import enCampaign from '@/locales/en/campaign.json'
+import enPointQrPay from '@/locales/en/point-qr-pay.json'
+import viPointQrPay from '@/locales/vi/point-qr-pay.json'
 
 i18n
   .use(LanguageDetector) // Tự động phát hiện ngôn ngữ
@@ -122,6 +124,7 @@ i18n
         coinPolicy: enCoinPolicy,
         booking: enBooking,
         campaign: enCampaign,
+        pointQrPay: enPointQrPay,
       },
       vi: {
         toast: viToast,
@@ -161,6 +164,7 @@ i18n
         coinPolicy: viCoinPolicy,
         booking: viBooking,
         campaign: viCampaign,
+        pointQrPay: viPointQrPay,
       },
     },
     lng: (() => {
@@ -213,6 +217,7 @@ i18n
       'system',
       'booking',
       'campaign',
+      'pointQrPay',
     ], //Dùng để phân biệt các phần khác nhau của app
     defaultNS: 'auth', //Ngôn ngữ mặc định
   })

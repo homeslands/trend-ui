@@ -80,8 +80,8 @@ src/
 │   ├── printer.type.ts           # Printer types (new)
 │   └── ...
 └── utils/                        # Utility functions
-    ├── http.unified.ts           # THE HTTP client — always use this
-    ├── http.ts                   # Legacy — DO NOT USE
+    ├── http.ts                   # THE HTTP client — always use this (exported as `http` from `@/utils`)
+    ├── auth-refresh.ts           # Token refresh (single-flight) used by http.ts
     ├── printer.ts                # Browser print utility (invoices)
     └── ...
 

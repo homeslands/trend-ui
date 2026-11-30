@@ -5,6 +5,7 @@
     "CUSTOMER": "Customer",
     "MANAGER": "Manager",
     "STAFF": "Staff",
+    "WAITER": "Waiter",
     "SUPER_ADMIN": "Super admin",
     "address": "Address",
     "branch": "Branch",

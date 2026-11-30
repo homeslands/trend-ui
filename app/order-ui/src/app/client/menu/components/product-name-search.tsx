@@ -29,19 +29,24 @@ export default function ProductNameSearch() {
 
   return (
     <div className="relative w-full">
-      <Search className="absolute left-3 top-1/2 w-4 h-4 -translate-y-1/2 text-muted-foreground" />
+      <Search className="absolute left-3.5 top-1/2 w-4 h-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
       <Input
-        type="text"
+        type="search"
+        aria-label={t('menu.searchProduct')}
         placeholder={t('menu.searchProduct')}
-        className="pr-10 pl-10 w-full bg-white dark:bg-transparent"
+        className="pr-10 pl-10 w-full h-11 rounded-full bg-white dark:bg-transparent [&::-webkit-search-cancel-button]:hidden"
         value={inputValue}
         onChange={(e) => setInputValue(e.target.value)}
       />
       {inputValue && (
-        <CircleXIcon
-          className="absolute right-3 top-1/2 w-4 h-4 -translate-y-1/2 cursor-pointer text-muted-foreground hover:text-primary"
+        <button
+          type="button"
+          aria-label={t('menu.clearSearch')}
           onClick={() => setInputValue('')}
-        />
+          className="flex absolute right-1 top-1/2 justify-center items-center w-9 h-9 rounded-full -translate-y-1/2 text-muted-foreground hover:text-primary"
+        >
+          <CircleXIcon className="w-4 h-4" />
+        </button>
       )}
     </div>
   )

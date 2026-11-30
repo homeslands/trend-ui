@@ -16,6 +16,7 @@ export { default as ClientPaymentMethodSelect } from './client-payment-method-se
 export { default as ClientTableSelect } from './client-table-select'
 export { default as SystemTableSelect } from './system-table-select'
 export { default as OrderTypeSelect } from './order-type-select'
+export { default as OrderTypeSegmented } from './order-type-segmented'
 export { default as OrderTypeInUpdateOrderSelect } from './order-type-in-update-order-select'
 export { default as VoucherTypeSelect } from './voucher-type-select'
 export { default as ProductToolSelect } from './product-tool-select'

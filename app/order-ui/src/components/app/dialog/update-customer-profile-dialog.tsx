@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { PencilLine } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
@@ -17,10 +17,13 @@ import { IUserInfo } from '@/types'
 
 interface IUpdateProfileDialogProps {
   userProfile: IUserInfo | undefined
+  /** Nút mở tuỳ biến (thay nút mặc định) */
+  trigger?: ReactNode
 }
 
 export default function UpdateCustomerProfileDialog({
   userProfile,
+  trigger,
 }: IUpdateProfileDialogProps) {
   const { t } = useTranslation(['profile'])
   const [isOpen, setIsOpen] = useState(false)
@@ -31,12 +34,16 @@ export default function UpdateCustomerProfileDialog({
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
       <DialogTrigger asChild className="flex justify-start w-fit">
+        {trigger ? (
+          trigger
+        ) : (
         <Button variant="outline" className="gap-1 px-2 text-sm" onClick={() => setIsOpen(true)}>
           <PencilLine className="hidden icon sm:block" />
           <span className="text-xs sm:text-sm">
             {t('profile.updateProfile')}
           </span>
         </Button>
+        )}
       </DialogTrigger>
       <DialogContent className="max-w-[20rem] overflow-y-auto rounded-md px-0 sm:max-w-[56rem]">
         <DialogHeader className="px-6">

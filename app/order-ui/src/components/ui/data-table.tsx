@@ -316,7 +316,7 @@ export function DataTable<TData, TValue>({
             {table.getHeaderGroups().map((headerGroup) => (
               <TableRow key={headerGroup.id}>
                 {headerGroup.headers.map((header) => (
-                  <TableHead key={header.id} className='border dark:border-gray-500'>
+                  <TableHead key={header.id} className={cn('border dark:border-gray-500', header.column.columnDef.meta?.className)}>
                     {header.isPlaceholder ? null : (
                       <div>
                         {flexRender(
@@ -356,7 +356,7 @@ export function DataTable<TData, TValue>({
                   onClick={() => onRowClick && onRowClick(row.original)}
                 >
                   {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id} className='border dark:border-gray-500'>
+                    <TableCell key={cell.id} className={cn('border dark:border-gray-500', cell.column.columnDef.meta?.className)}>
                       {flexRender(
                         cell.column.columnDef.cell,
                         cell.getContext(),

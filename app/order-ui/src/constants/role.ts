@@ -5,6 +5,8 @@ export enum Role {
   ADMIN = 'ADMIN',
   MANAGER = 'MANAGER',
   STAFF = 'STAFF',
+  // Như Staff nhưng không cầm tiền: không được thu tiền mặt / quẹt thẻ (BE: FORBIDDEN_PAYMENT_METHODS_BY_ROLE)
+  WAITER = 'WAITER',
   CHEF = 'CHEF',
   CUSTOMER = 'CUSTOMER',
 }
@@ -30,18 +32,20 @@ export const RoutePermissions: Record<string, Role[]> = {
   [ROUTE.STAFF_MENU_AND_PRODUCT_MANAGEMENT]: [Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER],
 
   // Staff routes
-  [ROUTE.STAFF_MENU]: [Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER, Role.STAFF],
+  [ROUTE.STAFF_MENU]: [Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER, Role.STAFF, Role.WAITER],
   [ROUTE.STAFF_CHECKOUT_ORDER]: [
     Role.SUPER_ADMIN,
     Role.ADMIN,
     Role.MANAGER,
     Role.STAFF,
+    Role.WAITER,
   ],
   [ROUTE.STAFF_TABLE_MANAGEMENT]: [
     Role.SUPER_ADMIN,
     Role.ADMIN,
     Role.MANAGER,
     Role.STAFF,
+    Role.WAITER,
   ],
 
   // Customer routes

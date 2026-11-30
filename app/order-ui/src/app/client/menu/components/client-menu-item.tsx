@@ -1,288 +1,189 @@
-import moment from 'moment'
-import { useEffect } from 'react'
+import type { ReactNode } from 'react'
 import { NavLink } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Plus } from 'lucide-react'
+import { Minus, Plus } from 'lucide-react'
 
-import { IMenuItem, IOrderItem, IProduct } from '@/types'
+import { IMenuItem } from '@/types'
 import { publicFileURL, ROUTE } from '@/constants'
 import { Button } from '@/components/ui'
-import {ProductImage} from '@/assets/images'
-import { formatCurrency, showToast } from '@/utils'
-import { ClientAddToCartDialog } from '@/components/app/dialog'
-import { useIsMobile } from '@/hooks'
-import { PromotionTag } from '@/components/app/badge'
-import { OrderFlowStep, useOrderFlowStore, useUserStore } from '@/stores'
+import { ProductImage } from '@/assets/images'
+import { cn } from '@/lib/utils'
+import { formatCurrency, getMenuItemPriceInfo, isMenuItemAvailable } from '@/utils'
+import { getRemainingStock, useMenuCart, useMenuCartTarget } from '../hooks/use-menu-cart'
 
 interface IClientMenuItemProps {
   item: IMenuItem
+  /** Món nhiều size: mở bảng chọn size / ghi chú (một bảng dùng chung cho cả trang) */
+  onChooseOptions: (item: IMenuItem) => void
 }
 
-export function ClientMenuItem({ item }: IClientMenuItemProps) {
+/**
+ * Thẻ món: điện thoại là một hàng (ảnh trái, nội dung phải), từ sm trở lên là thẻ dọc.
+ * Món 1 size: bấm "+" thêm luôn, sau đó đổi thành bộ tăng / giảm.
+ * Món nhiều size: "+" mở bảng chọn size; số ly đã chọn hiện ở góc nút.
+ */
+export function ClientMenuItem({ item, onChooseOptions }: IClientMenuItemProps) {
   const { t } = useTranslation('menu')
-  const { t: tToast } = useTranslation('toast')
-  const isMobile = useIsMobile()
-  // 🔥 Sử dụng Order Flow Store
-  const {
-    currentStep,
-    isHydrated,
-    orderingData,
-    initializeOrdering,
-    addOrderingItem,
-    setCurrentStep
-  } = useOrderFlowStore()
-  const { userInfo } = useUserStore();
-  const getPriceRange = (variants: IProduct['variants']) => {
-    if (!variants || variants.length === 0) return null
+  const { quantityOf, findPlainLine, addItem, setLineQuantity } = useMenuCart()
+  // Đang sửa đơn: không dẫn sang trang chi tiết món (trang đó thêm vào giỏ tạo đơn, không vào đơn đang sửa)
+  const linkToDetail = useMenuCartTarget() === 'ordering'
 
-    const prices = variants.map((v) => v.price)
-    const minPrice = Math.min(...prices)
-    const maxPrice = Math.max(...prices)
+  const product = item.product
+  const variants = product.variants ?? []
+  const priceInfo = getMenuItemPriceInfo(item)
+  const available = isMenuItemAvailable(item)
+  const canOrder = available && variants.length > 0
+  const singleVariant = variants.length === 1 ? variants[0] : null
 
-    return {
-      min: minPrice,
-      max: maxPrice,
-      isSinglePrice: minPrice === maxPrice,
-    }
-  }
+  const totalQuantity = quantityOf(product.slug)
+  const plainLine = singleVariant ? findPlainLine(product.slug, singleVariant.slug) : undefined
+  const reachedStockLimit = getRemainingStock(item, totalQuantity) <= 0
+  const showStock = available && product.isLimit && (item.currentStock ?? 0) > 0
+  const promotionPercent = priceInfo?.promotionPercent ?? 0
+  const showPromotion = available && promotionPercent > 0
 
-  // 🚀 Đảm bảo đang ở ORDERING phase khi component mount
-  useEffect(() => {
-    if (isHydrated) {
-      // Chuyển về ORDERING phase nếu đang ở phase khác
-      if (currentStep !== OrderFlowStep.ORDERING) {
-        setCurrentStep(OrderFlowStep.ORDERING)
-      }
+  const imageSrc = product.image ? `${publicFileURL}/${product.image}` : ProductImage
+  const detailUrl = `${ROUTE.CLIENT_MENU_ITEM}?slug=${item.slug}`
 
-      // Khởi tạo ordering data nếu chưa có
-      if (!orderingData) {
-        initializeOrdering()
-        return
-      }
-
-      // Chỉ re-initialize nếu user đã đăng nhập nhưng orderingData không có owner
-      if (userInfo?.slug && !orderingData.owner?.trim()) {
-        initializeOrdering()
-      }
-    }
-  }, [isHydrated, currentStep, orderingData, userInfo?.slug, setCurrentStep, initializeOrdering])
-
-  const handleAddToCart = (product: IMenuItem) => {
-    if (!product?.product?.variants || product?.product?.variants.length === 0 || !isHydrated) return;
-
-    // ✅ Step 2: Ensure ORDERING phase
-    if (currentStep !== OrderFlowStep.ORDERING) {
-      setCurrentStep(OrderFlowStep.ORDERING)
-    }
-
-    // Khởi tạo ordering data nếu chưa có
-    if (!orderingData) {
-      initializeOrdering()
+  const handleAdd = () => {
+    if (!canOrder || reachedStockLimit) return
+    if (singleVariant) {
+      addItem(item, singleVariant)
       return
     }
+    onChooseOptions(item)
+  }
 
-    // Chỉ re-initialize nếu user đã đăng nhập nhưng orderingData không có owner
-    if (userInfo?.slug && !orderingData.owner?.trim()) {
-      initializeOrdering()
-    }
-
-    // ✅ Step 3: Create order item with proper structure
-    const orderItem: IOrderItem = {
-      id: `item_${moment().valueOf()}_${Math.random().toString(36).substr(2, 9)}`,
-      slug: product?.product?.slug,
-      image: product?.product?.image,
-      name: product?.product?.name,
-      quantity: 1,
-      size: product?.product?.variants[0]?.size?.name,
-      allVariants: product?.product?.variants,
-      variant: product?.product?.variants[0],
-      originalPrice: product?.product?.variants[0]?.price,
-      productSlug: product?.product?.slug,
-      description: product?.product?.description,
-      isLimit: product?.product?.isLimit,
-      isGift: product?.product?.isGift,
-      // promotionSlug: product?.promotion ? product?.promotion?.slug : undefined,
-      promotion: product?.promotion ? product?.promotion : null,
-      promotionValue: product?.promotion ? product?.promotion?.value : 0,
-      note: '',
-    }
-
-    try {
-      // ✅ Step 4: Add to ordering data
-      addOrderingItem(orderItem)
-
-      // ✅ Step 5: Success feedback
-      showToast(tToast('toast.addSuccess'))
-
-    } catch (error) {
-      // ✅ Step 7: Error handling
-      // eslint-disable-next-line no-console
-      console.error('❌ Error adding item to cart:', error)
-    }
-  };
+  const priceLabel = priceInfo
+    ? priceInfo.hasMultiplePrices
+      ? t('menu.priceFrom', { price: formatCurrency(priceInfo.finalMin) })
+      : formatCurrency(priceInfo.finalMin)
+    : t('menu.contactForPrice')
 
   return (
-    <div
-      key={item.slug}
-      className="flex flex-row sm:flex-col justify-between bg-white border rounded-xl backdrop-blur-md transition-all duration-300 ease-in-out min-h-[8rem] sm:min-h-[12rem] dark:bg-transparent dark:border-muted-foreground/30 dark:shadow-none"
+    <article
+      data-testid="client-menu-item"
+      className={cn(
+        // Điện thoại: mỗi món một thẻ trắng (hàng ngang); từ sm: thẻ dọc
+        'flex gap-3.5 p-3.5 rounded-xl border bg-card',
+        'sm:flex-col sm:gap-0 sm:p-0 sm:overflow-hidden',
+        !available && 'opacity-60',
+      )}
     >
-      {/* Image */}
-      <NavLink
-        to={`${ROUTE.CLIENT_MENU_ITEM}?slug=${item.slug}`}
+      <ImageWrapper
+        to={linkToDetail ? detailUrl : undefined}
+        className="block overflow-hidden relative w-24 h-24 rounded-xl shrink-0 bg-muted sm:w-full sm:h-40 sm:rounded-none"
       >
-        <div className="relative flex-shrink-0 justify-center items-center p-2 w-32 h-full sm:p-0 sm:w-full sm:h-32">
-          {item.product.image ? (
-            <>
-              <img
-                src={`${publicFileURL}/${item.product.image}`}
-                alt={item.product.name}
-                className="object-cover w-full p-1.5 h-full rounded-xl sm:h-32"
-              />
-              {/* Stock */}
-              {item.product.isLimit && !isMobile && (
-                <span className="absolute bottom-3 left-3 z-50 px-3 py-1 text-xs text-white rounded-full bg-primary w-fit">
-                  {t('menu.amount')} {item.currentStock}/{item.defaultStock}
+        <img src={imageSrc} alt="" loading="lazy" className="object-cover w-full h-full" />
+        {showPromotion && (
+          <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 text-[0.7rem] font-bold text-white rounded-md sm:top-2.5 sm:left-2.5 sm:px-2 sm:text-xs bg-primary">
+            -{promotionPercent}%
+          </span>
+        )}
+        {showStock && (
+          <span className="hidden absolute bottom-2.5 left-2.5 px-2.5 py-0.5 text-xs font-semibold rounded-full sm:inline-block bg-background text-primary">
+            {t('menu.stockLeft', { count: item.currentStock })}
+          </span>
+        )}
+        {!available && (
+          <span className="absolute inset-x-0 bottom-1.5 mx-auto px-2 py-0.5 w-fit text-[0.7rem] font-semibold rounded-full sm:bottom-auto sm:top-1/2 sm:px-3 sm:py-1 sm:text-sm sm:-translate-y-1/2 bg-foreground/85 text-background">
+            {t('menu.outOfStock')}
+          </span>
+        )}
+      </ImageWrapper>
+
+      <div className="flex flex-col flex-1 gap-1 min-w-0 sm:gap-0.5 sm:p-3">
+        <h3 className="text-[0.95rem] font-semibold leading-snug line-clamp-2 sm:line-clamp-1">
+          {linkToDetail ? (
+            <NavLink to={detailUrl} className="hover:text-primary">
+              {product.name}
+            </NavLink>
+          ) : (
+            product.name
+          )}
+        </h3>
+        {product.description && (
+          <p className="text-[0.8rem] truncate text-muted-foreground">{product.description}</p>
+        )}
+        {showStock && (
+          <span className="text-xs font-semibold sm:hidden text-primary">
+            {t('menu.stockLeft', { count: item.currentStock })}
+          </span>
+        )}
+
+        <div className="flex gap-2 justify-between items-center pt-1 mt-auto min-h-11 sm:pt-2">
+          {available ? (
+            <div className="flex flex-col leading-tight">
+              {showPromotion && (
+                <span className="text-xs line-through text-muted-foreground">
+                  {formatCurrency(priceInfo?.originalMin ?? 0)}
                 </span>
               )}
-              {item.promotion && item.promotion.value > 0 && (
-                <PromotionTag promotion={item.promotion} />
-              )}
-            </>
+              <span className="text-[0.95rem] font-bold sm:text-base text-primary">{priceLabel}</span>
+            </div>
           ) : (
-            <img src={ProductImage} alt={item.product.name} className="object-cover p-1.5 w-full h-full rounded-xl" />
+            <span className="text-sm text-muted-foreground">{t('menu.outOfStock')}</span>
           )}
-        </div>
-      </NavLink>
-      {/* Content */}
-      <div className="flex flex-col flex-1 justify-between p-2">
-        {/* Mobile: Name and Stock on same row */}
-        {isMobile ? (
-          <div className="flex flex-col gap-2 items-start">
-            <h3 className="flex-1 font-bold text-md line-clamp-1">{item.product.name}</h3>
-            {/* Stock */}
-            {item.product.isLimit && (
-              <span className="px-2 py-1 text-xs text-white whitespace-nowrap rounded-full bg-primary">
-                {t('menu.amount')}{item.currentStock}/{item.defaultStock}
+
+          {canOrder && plainLine ? (
+            <div className="flex gap-1 items-center">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label={t('menu.removeOneAria', { name: product.name })}
+                onClick={() => setLineQuantity(plainLine.id, plainLine.quantity - 1)}
+                className="w-11 h-11 rounded-full sm:w-9 sm:h-9 border-primary text-primary bg-primary/10 hover:bg-primary/20 hover:text-primary"
+              >
+                <Minus className="w-4 h-4" />
+              </Button>
+              <span className="min-w-5 text-center text-sm font-bold" aria-live="polite">
+                {plainLine.quantity}
               </span>
-            )}
-          </div>
-        ) : (
-          <div className="h-auto sm:h-fit">
-            <h3 className="font-bold text-md sm:text-lg line-clamp-1">{item.product.name}</h3>
-          </div>
-        )}
-
-        {/* Mobile: Price and Button on same row (or just button if out of stock) */}
-        {isMobile ? (
-          <div className="flex flex-row justify-between items-center mt-2">
-            {/* Only show price if not out of stock */}
-            {!item.isLocked && (item.currentStock > 0 || !item.product.isLimit) && (
-              <div className="flex-1">
-                {item.product.variants.length > 0 ? (
-                  item?.promotion?.value > 0 ? (
-                    <div className="flex flex-col">
-                      <span className="text-xs line-through text-muted-foreground/70">
-                        {(() => {
-                          const range = getPriceRange(item.product.variants)
-                          if (!range) return formatCurrency(0)
-                          return formatCurrency(range.min)
-                        })()}
-                      </span>
-                      <span className="text-sm font-bold text-primary">
-                        {(() => {
-                          const range = getPriceRange(item.product.variants)
-                          if (!range) return formatCurrency(0)
-                          return formatCurrency(range.min * (1 - item.promotion.value / 100))
-                        })()}
-                      </span>
-                    </div>
-                  ) : (
-                    <span className="text-sm font-bold text-primary">
-                      {(() => {
-                        const range = getPriceRange(item.product.variants)
-                        if (!range) return formatCurrency(0)
-                        return formatCurrency(range.min)
-                      })()}
-                    </span>
-                  )
-                ) : (
-                  <span className="text-sm font-bold text-primary">{t('menu.contactForPrice')}</span>
-                )}
-              </div>
-            )}
-
-            {/* Button */}
-            <div>
-              {!item.isLocked && (item.currentStock > 0 || !item.product.isLimit) ? (
-                <Button onClick={() => handleAddToCart(item)} className="flex z-50 [&_svg]:size-5 flex-row items-center justify-center gap-1 text-white rounded-full w-8 h-8 shadow-none">
-                  <Plus className='icon' />
-                </Button>
-              ) : (
-                <Button
-                  className="py-1 w-28 text-xs font-semibold text-white bg-red-500 rounded-full"
-                  disabled
-                >
-                  {t('menu.outOfStock')}
-                </Button>
-              )}
+              <Button
+                type="button"
+                size="icon"
+                aria-label={t('menu.addOneAria', { name: product.name })}
+                disabled={reachedStockLimit}
+                onClick={() => setLineQuantity(plainLine.id, plainLine.quantity + 1)}
+                className="w-11 h-11 text-white rounded-full sm:w-9 sm:h-9"
+              >
+                <Plus className="w-4 h-4" />
+              </Button>
             </div>
-          </div>
-        ) : (
-          /* Desktop layout remains the same */
-          item.product.variants.length > 0 ? (
-            <div className="flex flex-col gap-1">
-              {/* Prices */}
-              <div className="flex flex-col">
-                {item?.promotion?.value > 0 ? (
-                  <div className="flex flex-row gap-2 items-center">
-                    <span className="text-xs line-through sm:text-sm text-muted-foreground/70">
-                      {(() => {
-                        const range = getPriceRange(item.product.variants)
-                        if (!range) return formatCurrency(0)
-                        return formatCurrency(range.min)
-                      })()}
-                    </span>
-                    <span className="text-sm font-bold sm:text-lg text-primary">
-                      {(() => {
-                        const range = getPriceRange(item.product.variants)
-                        if (!range) return formatCurrency(0)
-                        return formatCurrency(range.min * (1 - item.promotion.value / 100))
-                      })()}
-                    </span>
-                  </div>
-                ) : (
-                  <span className="text-sm font-bold sm:text-lg text-primary">
-                    {(() => {
-                      const range = getPriceRange(item.product.variants)
-                      if (!range) return formatCurrency(0)
-                      return formatCurrency(range.min)
-                    })()}
-                  </span>
-                )}
-              </div>
-            </div>
-          ) : (
-            <span className="text-sm font-bold text-primary">{t('menu.contactForPrice')}</span>
-          )
-        )}
-      </div>
-
-
-      {/* Add to Cart / Out of Stock - Desktop only */}
-      {!isMobile && (
-        <div className="flex justify-end items-end p-2 sm:w-full">
-          {!item.isLocked && (item.currentStock > 0 || !item.product.isLimit) ? (
-            <ClientAddToCartDialog product={item} />
-          ) : (
+          ) : canOrder ? (
             <Button
-              className="px-3 py-1 w-full text-xs font-semibold text-white bg-red-500 rounded-full"
-              disabled
+              type="button"
+              size="icon"
+              aria-label={
+                singleVariant
+                  ? t('menu.addItemAria', { name: product.name })
+                  : t('menu.chooseOptionsFor', { name: product.name })
+              }
+              disabled={reachedStockLimit}
+              onClick={handleAdd}
+              className="relative w-11 h-11 text-white rounded-full shrink-0 sm:w-10 sm:h-10 [&_svg]:size-5"
             >
-              {t('menu.outOfStock')}
+              <Plus />
+              {!singleVariant && totalQuantity > 0 && (
+                <span className="flex absolute -top-1 -right-1 justify-center items-center px-1 h-5 text-[0.7rem] font-bold rounded-full border-2 min-w-5 border-background bg-foreground text-background">
+                  {totalQuantity}
+                </span>
+              )}
             </Button>
-          )}
+          ) : null}
         </div>
-      )}
-    </div>
+      </div>
+    </article>
+  )
+}
+
+// Ảnh món: là link sang trang chi tiết khi có `to`, ngược lại chỉ là khung ảnh
+function ImageWrapper({ to, className, children }: { to?: string; className: string; children: ReactNode }) {
+  if (!to) return <div className={className}>{children}</div>
+  return (
+    <NavLink to={to} tabIndex={-1} aria-hidden="true" className={className}>
+      {children}
+    </NavLink>
   )
 }

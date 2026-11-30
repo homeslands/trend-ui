@@ -4,6 +4,9 @@ import { useTranslation } from 'react-i18next'
 
 import { usePaymentMethodStore } from '@/stores'
 
+/** Cửa sổ thanh toán của một đơn, tính từ `createdAt`. */
+export const PAYMENT_WINDOW_SECONDS = 900
+
 interface CustomerDisplayCountdownProps {
     createdAt: string | undefined
     setIsExpired: (value: boolean) => void
@@ -24,7 +27,7 @@ export default function CustomerDisplayCountdown({ createdAt, setIsExpired }: Cu
                 const createTime = moment(createdAt);
                 const now = moment();
                 const timePassed = now.diff(createTime, 'seconds');
-                const remainingTime = 900 - timePassed;
+                const remainingTime = PAYMENT_WINDOW_SECONDS - timePassed;
 
                 if (remainingTime <= 0) {
                     setTimeRemainingInSec(0);
@@ -49,8 +52,15 @@ export default function CustomerDisplayCountdown({ createdAt, setIsExpired }: Cu
     }, [timeRemainingInSec])
 
     return (
-        <div className="flex justify-center p-2 text-sm text-white rounded-lg bg-primary">
-            {t('paymentMethod.timeRemaining')}{minutes}:{seconds < 10 ? `0${seconds}` : seconds}
+        // Băng đếm ngược của màn hình phụ chỉ có ~284px bề ngang ở 1024x600 ngang
+        // (cột phải 328 - border-2 4 - p-3 24 - p-2 16). Chuỗi đầy đủ
+        // "Thời gian thanh toán còn lại: 09:45" đo ~341px ở cỡ 20px nên bị ngắt làm hai
+        // dòng, cao thêm ~28px — đúng phần chiều cao mà ảnh QR cần để giữ sàn 180px.
+        // Vì vậy dùng khóa rút gọn riêng cho màn phụ (component này chỉ được page.tsx
+        // của màn phụ dùng) và khóa một dòng: nếu chuỗi dịch nào đó vẫn dài quá thì nó
+        // tràn NGANG, thấy ngay từ ảnh chụp đầu tiên, chứ không âm thầm cao thêm.
+        <div className="flex justify-center p-2 text-xl text-white whitespace-nowrap rounded-lg bg-primary">
+            {t('paymentMethod.timeRemainingShort')}{minutes}:{seconds < 10 ? `0${seconds}` : seconds}
         </div>
     )
 }

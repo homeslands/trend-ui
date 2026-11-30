@@ -75,6 +75,17 @@ export async function callCustomerToGetOrder(
   return response.data
 }
 
+// Chỉ đơn PAID hoặc SHIPPING mới hoàn thành được (sai trạng thái: lỗi 1010039).
+// BE tự gửi thông báo gọi khách đến lấy đơn sau khi hoàn thành.
+export async function completeOrder(
+  slug: string,
+): Promise<IApiResponse<IOrder>> {
+  const response = await http.patch<IApiResponse<IOrder>>(
+    `/orders/${slug}/complete`,
+  )
+  return response.data
+}
+
 export async function createOrder(
   params: ICreateOrderRequest,
 ): Promise<IApiResponse<ICreateOrderResponse>> {

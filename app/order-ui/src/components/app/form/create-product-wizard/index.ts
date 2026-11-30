@@ -1,0 +1,7 @@
+export { default as CreateProductStepInfo } from './step-info'
+export { default as CreateProductStepPrice } from './step-price'
+export { default as CreateProductStepChefArea } from './step-chef-area'
+export { default as CreateProductStepImages } from './step-images'
+export { default as CreateProductStepReview } from './step-review'
+export { default as WizardStepper } from './wizard-stepper'
+export { default as CreateProductWizard } from './create-product-wizard'

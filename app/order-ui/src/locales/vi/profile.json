@@ -1,5 +1,47 @@
 {
   "profile": {
+    "account": {
+          "orderDetail": {"title": "Chi tiết đơn", "heading": "Đơn {{code}}", "items": "Món ({{count}})", "pickup": "Nhận món", "note": "Ghi chú đơn", "customer": "Khách hàng", "payment": "Thanh toán", "subtotal": "Tạm tính", "promotion": "Khuyến mãi", "voucher": "Voucher", "points": "Dùng điểm", "deliveryFee": "Phí giao hàng", "autoDiscount": "Giảm tự động", "total": "Tổng cộng", "notPaid": "Chưa thanh toán", "transactionId": "Mã giao dịch: {{id}}", "invoice": "Hoá đơn", "showInvoice": "Xem hoá đơn", "exportInvoice": "Xuất hoá đơn", "itemNote": "Ghi chú: {{note}}", "notFound": "Không tìm thấy đơn", "notFoundHint": "Đơn có thể đã bị xoá hoặc không thuộc tài khoản này.", "backToOrders": "Về danh sách đơn"},
+          "giftCards": {"description": "Thẻ bạn đã mua hoặc được tặng. Đổi thẻ để nhận xu.", "buy": "Mua thẻ quà", "usable": "Còn dùng được", "received": "Nhận {{date}}", "expires": "Hết hạn {{date}}", "usedOn": "Dùng ngày {{date}}", "statusAvailable": "Còn hạn", "statusUsed": "Đã dùng", "statusExpired": "Hết hạn", "empty": "Bạn chưa có thẻ quà nào", "emptyHint": "Thẻ quà mua hoặc được tặng sẽ hiện ở đây kèm mã để đổi xu.", "emptyFiltered": "Không có thẻ nào còn dùng được"},
+          "coin": {"statsError": "Không tải được số xu nhận / đã dùng.", "description": "Dùng xu thanh toán tại quầy hoặc khi đặt món.", "balance": "Số xu hiện có", "earned": "Nhận", "spent": "Đã dùng", "typeIn": "Nhận xu", "typeOut": "Dùng xu", "export": "Xuất lịch sử", "exporting": "Đang xuất…", "exported": "Đã xuất lịch sử", "exportOne": "Xuất PDF", "emptyFiltered": "Không có giao dịch nào khớp bộ lọc"},
+          "points": {"description": "Tích điểm khi mua, dùng điểm để giảm tiền đơn sau.", "balance": "Điểm hiện có", "left": "Còn {{points}}", "empty": "Chưa có giao dịch điểm", "emptyHint": "Mỗi đơn hoàn tất sẽ được tích điểm vào đây."},
+          "orders": {"description": "Đơn món và đơn mua thẻ quà của bạn.", "kindFood": "Đơn món", "kindGiftCard": "Đơn thẻ quà", "statusFilter": "Lọc theo trạng thái", "moreItems": "+{{count}} món", "editLeft": "Còn {{count}} phút để sửa", "editOrder": "Sửa đơn", "pay": "Thanh toán", "usedPoints": "Dùng {{points}} điểm", "page": "Trang {{page}} / {{total}}", "prev": "Trước", "next": "Sau", "empty": "Bạn chưa có đơn nào", "emptyHint": "Đơn bạn đặt sẽ hiện ở đây để theo dõi.", "emptyFiltered": "Không có đơn ở trạng thái này", "viewMenu": "Xem thực đơn", "continuePayment": "Tiếp tục thanh toán", "cardCount": "{{title}} × {{count}}"},
+          "info": {"description": "Thông tin dùng khi đặt món và nhận ưu đãi.", "profile": "Hồ sơ", "contact": "Liên hệ", "security": "Bảo mật", "fullName": "Họ và tên", "addAddress": "Thêm địa chỉ", "verified": "Đã xác thực", "notVerified": "Chưa xác thực", "verify": "Xác thực", "password": "Mật khẩu", "passwordHint": "Đổi mật khẩu đăng nhập", "change": "Đổi", "deleteTitle": "Xoá tài khoản", "deleteHint": "Mất toàn bộ điểm, xu và thẻ quà. Không khôi phục được.", "deleteAction": "Xoá tài khoản", "saving": "Đang lưu…", "addEmail": "Thêm email", "addDob": "Thêm ngày sinh"},
+          "common": {"empty": "Chưa có", "loadError": "Không tải được dữ liệu.", "retry": "Thử lại", "all": "Tất cả", "emptyPeriod": "Không có gì trong khoảng thời gian này", "emptyPeriodHint": "Thử chọn 3 tháng hoặc Năm nay."},
+          "period": {"label": "Khoảng thời gian", "30d": "30 ngày", "90d": "3 tháng", "year": "Năm nay", "custom": "Tuỳ chọn…", "apply": "Áp dụng", "from": "Từ ngày", "to": "Đến ngày", "pickStart": "Chọn ngày bắt đầu", "pickEnd": "Chọn ngày kết thúc", "cancel": "Huỷ", "dayCount": "{{count}} ngày", "pickShort": "Chọn ngày"},
+          "month": "Tháng {{month}}",
+          "title": "Tài khoản",
+          "groups": { "account": "Tài khoản", "shopping": "Mua sắm", "wallet": "Ví của tôi" },
+          "menu": {
+            "info": "Thông tin cá nhân",
+            "history": "Đơn hàng",
+            "notifications": "Thông báo",
+            "loyaltyPoint": "Điểm tích luỹ",
+            "coin": "Xu",
+            "giftCard": "Thẻ quà tặng"
+          },
+          "wallet": {
+            "title": "Ví của tôi",
+            "coin": "Xu",
+            "points": "Điểm",
+            "giftCards": "Thẻ quà",
+            "giftCardCount": "{{count}} thẻ",
+            "coinCount": "{{amount}} xu",
+            "pointCount": "{{amount}} điểm",
+            "hide": "Ẩn số dư",
+            "show": "Hiện số dư"
+          },
+          "qrTitle": "Quét QR trả bằng xu",
+          "qrHint": "Quét mã tại quầy để thanh toán",
+          "edit": "Sửa thông tin",
+          "unreadCount": "{{count}} mới",
+          "notifications": {
+            "empty": "Chưa có thông báo",
+            "emptyHint": "Trạng thái đơn, xu và điểm mới sẽ báo ở đây.",
+            "markAllRead": "Đánh dấu đã đọc",
+            "allRead": "Bạn đã đọc hết"
+          }
+        },
     "accountAndSecurity": "Tài khoản và bảo mật",
     "orderHistory": "Lịch sử đơn hàng",
     "memberAndPromotion": "Thành viên và khuyến mãi",
@@ -249,7 +291,9 @@
       "passwordRequired": "Mật khẩu không được để trống",
       "confirm": "Xóa tài khoản",
       "proceed": "Tiếp tục",
-      "cancel": "Hủy"
+      "cancel": "Hủy",
+      "cooldownNotice": "Sau khi xoá, số điện thoại này không thể dùng để đăng ký tài khoản mới trong 30 ngày.",
+      "cooldownTitle": "Khoá đăng ký lại 30 ngày"
     }
   }
 }

@@ -31,18 +31,18 @@ export default function UpdateMenuDialog({ menu }: IUpdateMenuDialogProps) {
       <DialogTrigger asChild className="flex justify-start">
         <Button
           variant="ghost"
-          className="gap-1 px-2 h-10 text-sm"
+          className="gap-1 justify-start px-2 w-full h-10 text-sm"
           onClick={() => setIsOpen(true)}
         >
           <SquarePen className="icon" />
-          {t('menu.update')}
+          {t('menu.changeDate')}
         </Button>
       </DialogTrigger>
       <DialogContent className="max-w-[20rem] rounded-md px-6 sm:max-w-[36rem]">
         <DialogHeader>
-          <DialogTitle>{t('menu.update')}</DialogTitle>
+          <DialogTitle>{t('menu.changeDate')}</DialogTitle>
           <DialogDescription>
-            {t('menu.updateMenuDescription')}
+            {t('menu.changeDateDescription')}
           </DialogDescription>
         </DialogHeader>
         <UpdateMenuForm menu={menu} onSubmit={handleSubmit} />

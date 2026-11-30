@@ -37,7 +37,7 @@ export default function EmployeeListPage() {
     phonenumber: phonenumber,
     order: 'DESC',
     hasPaging: true,
-    role: role !== 'all' ? role : [Role.STAFF, Role.CHEF, Role.MANAGER, Role.ADMIN].join(','),
+    role: role !== 'all' ? role : [Role.STAFF, Role.WAITER, Role.CHEF, Role.MANAGER, Role.ADMIN].join(','),
     ...((userInfo?.role?.name === Role.SUPER_ADMIN || userInfo?.role?.name === Role.ADMIN) ? {} : { branch: userInfo?.branch?.slug, })
   }), [page, size, phonenumber, role, userInfo?.role?.name, userInfo?.branch?.slug])
 
@@ -62,6 +62,7 @@ export default function EmployeeListPage() {
         { label: t('employee.ADMIN'), value: Role.ADMIN },
         { label: t('employee.MANAGER'), value: Role.MANAGER },
         { label: t('employee.STAFF'), value: Role.STAFF },
+        { label: t('employee.WAITER'), value: Role.WAITER },
         { label: t('employee.CHEF'), value: Role.CHEF },
       ],
     },

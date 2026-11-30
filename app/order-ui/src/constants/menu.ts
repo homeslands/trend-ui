@@ -10,4 +10,3 @@ export enum PriceRange {
 }
 
 export const MENU_PAGE_SIZE = 12
-export const MENU_DETAIL_PAGE_SIZE = 12

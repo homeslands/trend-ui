@@ -5,6 +5,7 @@
     "CUSTOMER": "Khách hàng",
     "MANAGER": "Quản lý",
     "STAFF": "Nhân viên",
+    "WAITER": "Phục vụ",
     "SUPER_ADMIN": "Siêu quản trị viên",
     "addPermission": "Cập nhật quyền hạn",
     "authority": "Quyền hạn",

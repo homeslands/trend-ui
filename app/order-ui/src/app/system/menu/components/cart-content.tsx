@@ -1,83 +1,77 @@
 import _ from 'lodash'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Trash2, ShoppingCart } from 'lucide-react'
+import { ShoppingCart } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { useSearchParams } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 
-import { Badge, Button, Input, ScrollArea } from '@/components/ui'
-import { QuantitySelector } from '@/components/app/button'
-import { CartNoteInput, CustomerSearchInput, OrderNoteInput } from '@/components/app/input'
-import { useOrderFlowStore, useUserStore } from '@/stores'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+  Button,
+  ScrollArea,
+} from '@/components/ui'
+import { CustomerSearchInput, CartOrderNoteRow } from '@/components/app/input'
+import { IOrderingData, useOrderFlowStore, useUserStore } from '@/stores'
 import { CreateCustomerDialog, CreateOrderDialog } from '@/components/app/dialog'
 import { calculateCartItemDisplay, calculateCartTotals, formatCurrency, parseKm, showErrorToast, showToast, showErrorToastMessage, useCalculateDeliveryFee } from '@/utils'
 import { getValidatingFromCustomerChange } from '@/utils'
-import { OrderTypeSelect, PickupTimeSelect } from '@/components/app/select'
+import { OrderTypeSegmented, PickupTimeSelect } from '@/components/app/select'
 import { OrderTypeEnum } from '@/types'
+import { CustomPriceCartItem, SystemCartItemRow } from './system-cart-item-row'
+import { CartFulfillmentStatus } from './cart-fulfillment-status'
+import { CartVoucherBadge } from './cart-voucher-badge'
 import { StaffVoucherListSheet } from '@/components/app/sheet'
-import { APPLICABILITY_RULE, Role, VOUCHER_TYPE } from '@/constants'
+import { Role, VOUCHER_TYPE } from '@/constants'
 import { useValidateVoucher } from '@/hooks'
 
-function CustomPriceCartItem({
-  item,
-  onPriceChange,
-  onRemove,
-}: {
-  item: Parameters<typeof CartNoteInput>[0]['cartItem']
-  onPriceChange: (v: number) => void
-  onRemove: () => void
-}) {
+/**
+ * Bàn / thông tin giao của đơn, hiện ngay dưới loại đơn. Thiếu thì có nút đi thẳng tới
+ * tab cần điền, thay vì chỉ thấy nút "Chưa chọn bàn" bị khoá ở cuối giỏ.
+ */
+function CartFulfillmentRow({ onGoToTab }: { onGoToTab: (tab: 'table' | 'delivery') => void }) {
   const { t } = useTranslation(['menu'])
-  const [raw, setRaw] = useState((item.customPrice ?? 0) > 0 ? String(item.customPrice) : '')
+  const { getCartItems } = useOrderFlowStore()
+  const cartItems = getCartItems()
+
+  if (cartItems?.type === OrderTypeEnum.TAKE_OUT) {
+    return <PickupTimeSelect />
+  }
+
+  const isDelivery = cartItems?.type === OrderTypeEnum.DELIVERY
 
   return (
-    <div className="flex flex-col gap-1.5 p-2 rounded-lg border border-orange-400/60 bg-orange-300/10">
-      {/* Row 1: name + total */}
-      <div className="flex justify-between items-start gap-1">
-        <div className="flex items-center gap-1 min-w-0">
-          <span className="text-[13px] xl:text-sm font-semibold truncate max-w-[9rem] xl:max-w-[12rem]">
-            {item.name}
-          </span>
-        </div>
-        <span className="text-[14px] font-semibold text-orange-600 shrink-0">
-          {(item.customPrice ?? 0) > 0 ? formatCurrency(item.customPrice ?? 0) : '—'}
-        </span>
-      </div>
-
-      {/* Row 2: price input + delete */}
-      <div className="flex items-center gap-1">
-        <Input
-          type="number"
-          min={0}
-          placeholder={t('menu.enterCustomPrice')}
-          className="h-7 text-xs flex-1 border-orange-300 focus-visible:ring-orange-400"
-          value={raw}
-          onChange={(e) => {
-            setRaw(e.target.value)
-            const parsed = parseFloat(e.target.value)
-            if (!isNaN(parsed) && parsed >= 0) onPriceChange(parsed)
-          }}
-        />
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={onRemove}
-          className="shrink-0 hover:bg-destructive/10 hover:text-destructive"
-        >
-          <Trash2 size={16} className="text-destructive" />
-        </Button>
-      </div>
-
-      <CartNoteInput cartItem={item} />
-    </div>
+    <CartFulfillmentStatus
+      isDelivery={isDelivery}
+      isReady={isDelivery ? isDeliveryInfoComplete(cartItems) : !!cartItems?.table}
+      label={
+        isDelivery
+          ? cartItems?.deliveryAddress
+          : t('menu.tableLabel', { name: cartItems?.tableName || cartItems?.table })
+      }
+      onGoToTab={onGoToTab}
+    />
   )
+}
+
+// Cùng điều kiện với nút Tạo đơn trước đây: đủ địa chỉ, SĐT người nhận và placeId
+function isDeliveryInfoComplete(cartItems: IOrderingData | null) {
+  return !!cartItems?.deliveryAddress && !!cartItems?.deliveryPhone && !!cartItems?.deliveryPlaceId
 }
 
 export function CartContent() {
   const { t } = useTranslation(['menu'])
   const { t: tCommon } = useTranslation(['common'])
   const { t: tToast } = useTranslation(['toast'])
-  const { t: tVoucher } = useTranslation(['voucher'])
   const { userInfo } = useUserStore()
+  const [, setSearchParams] = useSearchParams()
   const { removeVoucher, getCartItems, removeOrderingItem, removeOrderingCustomer, updateOrderingItemCustomPrice } = useOrderFlowStore()
   const { mutate: validateVoucher } = useValidateVoucher()
 
@@ -198,6 +192,29 @@ export function CartContent() {
     }
   }, [cartItems, removeVoucher])
 
+  // Món vừa thêm từ menu: nháy nền ~1,2 giây để biết món nằm đâu trong giỏ. Mỗi lần thêm
+  // món, store luôn tạo item mới với id mới (không gộp món trùng), nên chỉ cần so id.
+  // Lần render đầu (giỏ khôi phục từ localStorage) không nháy.
+  const [recentlyAddedIds, setRecentlyAddedIds] = useState<string[]>([])
+  const prevItemIdsRef = useRef<Set<string> | null>(null)
+  const highlightTimerRef = useRef<ReturnType<typeof setTimeout>>()
+
+  useEffect(() => {
+    const ids = (cartItems?.orderItems ?? []).map((item) => item.id)
+    const prev = prevItemIdsRef.current
+    prevItemIdsRef.current = new Set(ids)
+    if (!prev) return
+    const added = ids.filter((id) => !prev.has(id))
+    if (added.length === 0) return
+    setRecentlyAddedIds(added)
+    // Timer giữ trong ref (không huỷ ở cleanup của effect) để đổi số lượng ngay sau khi
+    // thêm món không làm mất lệnh tắt nháy
+    clearTimeout(highlightTimerRef.current)
+    highlightTimerRef.current = setTimeout(() => setRecentlyAddedIds([]), 1200)
+  }, [cartItems?.orderItems])
+
+  useEffect(() => () => clearTimeout(highlightTimerRef.current), [])
+
   const handleRemoveCartItem = (id: string) => {
     const cartItems = getCartItems()
     if (cartItems) {
@@ -228,40 +245,91 @@ export function CartContent() {
     removeOrderingCustomer
   ])
 
+  // Chuyển tab bên trái (chọn bàn / thông tin giao) — cùng cách SystemMenuTabs đổi tab qua URL
+  const handleGoToTab = (tab: 'table' | 'delivery') => {
+    setSearchParams({ tab }, { replace: true })
+  }
+
+  // "Xóa hết": chỉ bỏ các món (và voucher đi kèm), giữ khách / bàn / loại đơn
+  const handleClearItems = () => {
+    const ids = (getCartItems()?.orderItems ?? []).map((item) => item.id)
+    removeVoucher()
+    ids.forEach((id) => removeOrderingItem(id))
+  }
+
+  const itemCount = (cartItems?.orderItems ?? []).reduce((sum, item) => sum + (item.quantity || 0), 0)
+  const hasItems = (cartItems?.orderItems?.length ?? 0) > 0
+  const showCreateCustomer =
+    hasItems &&
+    (!cartItems?.ownerFullName || !cartItems?.ownerPhoneNumber || cartItems?.ownerRole !== Role.CUSTOMER)
+
+  // Thiếu bàn / thông tin giao: thay nút Tạo đơn bị khoá bằng nút đi điền luôn
+  const missingTable = cartItems?.type === OrderTypeEnum.AT_TABLE && !cartItems?.table
+  const missingDelivery = cartItems?.type === OrderTypeEnum.DELIVERY && !isDeliveryInfoComplete(cartItems)
+
+  const grandTotal = hasCustomPriceItems
+    ? (cartItems?.orderItems ?? []).reduce((sum, i) => sum + (i.customPrice ?? 0) * i.quantity, 0)
+    : cartTotals.finalTotal + deliveryFee.deliveryFee
+  // Chỉ hiện "Tạm tính" khi có dòng giảm giá / phí làm tổng khác tạm tính
+  const hasBreakdown =
+    !hasCustomPriceItems &&
+    (cartTotals.promotionDiscount > 0 ||
+      cartTotals.voucherDiscount > 0 ||
+      cartItems?.type === OrderTypeEnum.DELIVERY)
+
   return (
     <motion.div
       initial={{ x: 100, opacity: 0 }}
       animate={{ x: 0, opacity: 1 }}
       className="flex flex-col z-30 fixed right-0 top-14 h-[calc(100vh-3.5rem)] w-full md:w-[26%] xl:w-[25%] shadow-lg overflow-hidden bg-background transition-all duration-300"
     >
-      {/* Header */}
-      <div className="flex flex-col gap-2 p-2 backdrop-blur-sm shrink-0 bg-background/95">
-        <div className='flex items-center'>
-          {(cartItems?.orderItems?.length ?? 0) > 0 &&
-            (
-              !cartItems?.ownerFullName ||
-              !cartItems?.ownerPhoneNumber ||
-              cartItems?.ownerRole !== Role.CUSTOMER
-            ) && (
-              <CreateCustomerDialog />
-            )}
-        </div>
+      {/* Đầu giỏ: tiêu đề + số món + xoá hết */}
+      <div className="flex gap-1.5 items-center px-3 pt-3 pb-1 shrink-0">
+        <span className="text-base font-bold">{t('menu.cartTitle')}</span>
+        {hasItems && (
+          <span className="text-sm text-muted-foreground">· {t('menu.cartItemCount', { n: itemCount })}</span>
+        )}
+        <div className="flex-1" />
+        {hasItems && (
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button variant="ghost" size="sm" className="h-8 text-[13px] font-normal text-muted-foreground">
+                {t('order.deleteAll')}
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>{t('menu.clearCartConfirmTitle')}</AlertDialogTitle>
+                <AlertDialogDescription>{t('menu.clearCartConfirmDescription')}</AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>{tCommon('common.cancel')}</AlertDialogCancel>
+                <AlertDialogAction
+                  className="bg-destructive hover:bg-destructive/90"
+                  onClick={handleClearItems}
+                >
+                  {t('order.deleteAll')}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        )}
       </div>
 
-      {/* Cart Items */}
       <ScrollArea className="flex-1 p-0 scrollbar-hidden">
-        {/* Order type and customer selection */}
-        <div className="grid grid-cols-1 gap-2 p-2 backdrop-blur-sm xl:pr-2 bg-background/95">
-          <OrderTypeSelect />
-          {cartItems?.type === OrderTypeEnum.TAKE_OUT && (
-            <PickupTimeSelect />
-          )}
-          <CustomerSearchInput />
+        {/* Loại đơn, bàn / giao hàng, khách */}
+        <div className="flex flex-col gap-2.5 px-3 pt-1 pb-3 border-b">
+          <OrderTypeSegmented />
+          <CartFulfillmentRow onGoToTab={handleGoToTab} />
+          <CustomerSearchInput compact />
+          {showCreateCustomer && <CreateCustomerDialog triggerVariant="link" />}
         </div>
 
-        <div className="flex flex-col gap-2 p-2">
+        {/* Danh sách món */}
+        {/* Mỗi món là một thẻ nhẹ, cách nhau 6px */}
+        <div className="flex flex-col gap-1.5 px-3 py-2">
           <AnimatePresence>
-            {cartItems && cartItems?.orderItems?.length && cartItems?.orderItems?.length > 0 ? (
+            {hasItems ? (
               cartItems?.orderItems?.map((item, index) => (
                 <motion.div
                   key={item.id}
@@ -269,40 +337,22 @@ export function CartContent() {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, x: -100 }}
                   transition={{ delay: index * 0.1 }}
-                  className="bg-transparent border-0 p-0"
+                  className="p-0 bg-transparent border-0"
                 >
                   {item.isCustomPrice ? (
                     <CustomPriceCartItem
                       item={item}
                       onPriceChange={(v) => updateOrderingItemCustomPrice(item.id, v)}
                       onRemove={() => handleRemoveCartItem(item.id)}
+                      highlight={recentlyAddedIds.includes(item.id)}
                     />
                   ) : (
-                    <div className="flex flex-col gap-1 p-2 rounded-lg border transition-colors border-primary/80 group bg-primary/10">
-                      <div className="flex flex-col flex-1 min-w-0">
-                        <div className='flex justify-between items-center'>
-                          <span className="text-[13px] xl:text-sm font-semibold truncate max-w-[9rem] xl:max-w-[15rem]">{item.name}</span>
-                          <span className="text-[14px]">
-                            {formatCurrency((displayItems.find(di => di.slug === item.slug)?.finalPrice ?? 0) * item.quantity)}
-                          </span>
-                        </div>
-                        <div className='flex justify-between items-center'>
-                          <span className="text-[10px] text-muted-foreground">
-                            ({item.size?.toUpperCase()})
-                          </span>
-                          <QuantitySelector cartItem={item} />
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => handleRemoveCartItem(item.id)}
-                            className="hover:bg-destructive/10 hover:text-destructive"
-                          >
-                            <Trash2 size={18} className='icon text-destructive' />
-                          </Button>
-                        </div>
-                      </div>
-                      <CartNoteInput cartItem={item} />
-                    </div>
+                    <SystemCartItemRow
+                      item={item}
+                      unitPrice={displayItems.find(di => di.slug === item.slug)?.finalPrice ?? 0}
+                      onRemove={() => handleRemoveCartItem(item.id)}
+                      highlight={recentlyAddedIds.includes(item.id)}
+                    />
                   )}
                 </motion.div>
               ))
@@ -315,136 +365,81 @@ export function CartContent() {
                 <div className="p-2 rounded-full bg-muted/30">
                   <ShoppingCart className="w-10 h-10" />
                 </div>
-                <div className="space-y-1 text-center">
-                  <p className="font-medium">{tCommon('common.noData')}</p>
-                </div>
+                <p className="text-sm text-center">{t('menu.cartEmptyDescription')}</p>
               </motion.div>
             )}
           </AnimatePresence>
         </div>
       </ScrollArea>
 
-      {/* Footer - Payment */}
-      {cartItems && cartItems?.orderItems?.length && cartItems?.orderItems?.length > 0 ? (
+      {/* Chân giỏ: ghi chú đơn, voucher, tổng, nút tạo đơn */}
+      {hasItems && cartItems ? (
         <motion.div
           initial={{ y: 20, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
-          className="z-10 p-2 border-t backdrop-blur-sm shrink-0 bg-background/95"
+          className="flex z-10 flex-col gap-2.5 p-3 border-t backdrop-blur-sm shrink-0 bg-background/95"
         >
-          <div className='space-y-1'>
-            <div className="flex flex-col">
-              <OrderNoteInput order={cartItems} />
-              {!hasCustomPriceItems && <StaffVoucherListSheet />}
-            </div>
-            <div>
-              {cartItems?.voucher && (
-                <div className="flex justify-start w-full">
-                  <div className="flex flex-col items-start">
-                    <div className="flex gap-2 items-center mt-2">
-                      <Badge variant='outline' className="text-[10px] px-1 border-primary text-primary">
-                        {(() => {
-                          const voucher = cartItems?.voucher
-                          if (!voucher) return null
+          <div className="overflow-hidden rounded-md border">
+            <CartOrderNoteRow key={cartItems.id} note={cartItems.description ?? ''} />
+          </div>
+          {/* Voucher đứng riêng: component dùng chung đã có nền/khoảng cách riêng, đặt chung
+              khung với ghi chú đơn sẽ thành khung lồng khung */}
+          {!hasCustomPriceItems && <StaffVoucherListSheet />}
 
-                          const { type, value, applicabilityRule: rule } = voucher
+          {cartItems.voucher && <CartVoucherBadge voucher={cartItems.voucher} />}
 
-                          // Mô tả phần giá trị khuyến mãi
-                          const discountValueText =
-                            type === VOUCHER_TYPE.PERCENT_ORDER
-                              ? tVoucher('voucher.percentDiscount', { value }) // "Giảm {value}%"
-                              : type === VOUCHER_TYPE.FIXED_VALUE
-                                ? tVoucher('voucher.fixedDiscount', { value: formatCurrency(value) }) // "Giảm {value}₫"
-                                : type === VOUCHER_TYPE.SAME_PRICE_PRODUCT
-                                  ? tVoucher('voucher.samePriceProduct', { value: formatCurrency(value) }) // "Đồng giá {value}₫"
-                                  : ''
-
-                          // Mô tả điều kiện áp dụng (rule)
-                          const ruleText =
-                            rule === APPLICABILITY_RULE.ALL_REQUIRED
-                              ? tVoucher(
-                                type === VOUCHER_TYPE.SAME_PRICE_PRODUCT
-                                  ? 'voucher.requireAllSamePrice'
-                                  : type === VOUCHER_TYPE.PERCENT_ORDER
-                                    ? 'voucher.requireAllPercent'
-                                    : 'voucher.requireAllFixed'
-                              )
-                              : rule === APPLICABILITY_RULE.AT_LEAST_ONE_REQUIRED
-                                ? tVoucher(
-                                  type === VOUCHER_TYPE.SAME_PRICE_PRODUCT
-                                    ? 'voucher.requireAtLeastOneSamePrice'
-                                    : type === VOUCHER_TYPE.PERCENT_ORDER
-                                      ? 'voucher.requireAtLeastOnePercent'
-                                      : 'voucher.requireAtLeastOneFixed'
-                                )
-                                : ''
-
-                          return `${discountValueText} ${ruleText}`
-                        })()}
-                      </Badge>
-                    </div>
-                  </div>
+          {/* Tổng: chỉ hiện tạm tính và các dòng giảm giá / phí khi có */}
+          <div className="flex flex-col gap-1 text-sm tabular-nums">
+            {hasBreakdown && (
+              <>
+                <div className="flex justify-between text-muted-foreground">
+                  <span>{t('order.tempTotal')}</span>
+                  <span>{formatCurrency(cartTotals.subTotalBeforeDiscount)}</span>
                 </div>
-              )}
-            </div>
-
-            <div className="space-y-1 text-sm">
-              <div className="flex flex-col w-full text-sm text-muted-foreground">
-                {hasCustomPriceItems ? (
-                  <div className="flex justify-between items-center pt-2 mt-2 font-semibold border-t text-md">
-                    <span>{t('order.totalPayment')}</span>
-                    <span className="text-xl font-bold text-primary">
-                      {formatCurrency(
-                        (cartItems?.orderItems ?? []).reduce((sum, i) => sum + (i.customPrice ?? 0) * i.quantity, 0)
-                      )}
-                    </span>
+                {cartTotals.promotionDiscount > 0 && (
+                  <div className="flex justify-between text-green-700">
+                    <span>{t('order.promotionDiscount')}</span>
+                    <span>−{formatCurrency(cartTotals.promotionDiscount)}</span>
                   </div>
-                ) : (
-                  <>
-                    <div className="flex justify-between text-xs">
-                      <span>{t('order.subtotalBeforeDiscount')}</span>
-                      <span>{formatCurrency(cartTotals.subTotalBeforeDiscount)}</span>
-                    </div>
-
-                    {cartTotals.promotionDiscount > 0 && (
-                      <div className="flex justify-between text-[10px] italic text-yellow-600">
-                        <span>{t('order.promotionDiscount')}</span>
-                        <span>-{formatCurrency(cartTotals.promotionDiscount)}</span>
-                      </div>
-                    )}
-
-                    {cartTotals.voucherDiscount > 0 && (
-                      <div className="flex justify-between text-[10px] italic text-green-600">
-                        <span>{t('order.voucherDiscount')}</span>
-                        <span>-{formatCurrency(cartTotals.voucherDiscount)}</span>
-                      </div>
-                    )}
-
-                    {cartItems?.type === OrderTypeEnum.DELIVERY && (
-                      <div className="flex justify-between text-xs italic text-muted-foreground/80">
-                        <span>{t('order.deliveryFee')}</span>
-                        <span>{formatCurrency(deliveryFee.deliveryFee)}</span>
-                      </div>
-                    )}
-
-                    <div className="flex justify-between items-center pt-2 mt-2 font-semibold border-t text-md">
-                      <span>{t('order.totalPayment')}</span>
-                      <span className="text-xl font-bold text-primary">{formatCurrency(cartTotals.finalTotal + deliveryFee.deliveryFee)}</span>
-                    </div>
-                  </>
                 )}
-              </div>
-              <div className='flex justify-end items-center'>
-                <CreateOrderDialog
-                  disabled={!cartItems || hasUnpricedCustomItems || (cartItems.type === OrderTypeEnum.AT_TABLE && !cartItems.table) || (cartItems.type === OrderTypeEnum.DELIVERY && !cartItems.deliveryAddress) || (cartItems.type === OrderTypeEnum.DELIVERY && !cartItems.deliveryPhone) || (cartItems.type === OrderTypeEnum.DELIVERY && !cartItems.deliveryPlaceId)}
-                  disabledText={hasUnpricedCustomItems ? t('menu.enterCustomPriceFirst') : undefined}
-                  totalAmount={cartTotals.finalTotal + deliveryFee.deliveryFee}
-                  deliveryFee={deliveryFee.deliveryFee}
-                />
-              </div>
+                {cartTotals.voucherDiscount > 0 && (
+                  <div className="flex justify-between text-green-700">
+                    <span>{t('order.voucherDiscount')}</span>
+                    <span>−{formatCurrency(cartTotals.voucherDiscount)}</span>
+                  </div>
+                )}
+                {cartItems.type === OrderTypeEnum.DELIVERY && (
+                  <div className="flex justify-between text-muted-foreground">
+                    <span>{t('order.deliveryFee')}</span>
+                    <span>{formatCurrency(deliveryFee.deliveryFee)}</span>
+                  </div>
+                )}
+              </>
+            )}
+            <div className={`flex justify-between items-baseline ${hasBreakdown ? 'pt-1.5 mt-1 border-t' : ''}`}>
+              <span className="font-semibold">{t('order.grandTotalPayment')}</span>
+              <span className="text-2xl font-bold text-primary">{formatCurrency(grandTotal)}</span>
             </div>
           </div>
+
+          {missingTable || missingDelivery ? (
+            <Button
+              variant="outline"
+              className="w-full h-11 text-sm font-bold rounded-full border-2 border-primary text-primary hover:text-primary"
+              onClick={() => handleGoToTab(missingTable ? 'table' : 'delivery')}
+            >
+              {missingTable ? t('menu.selectTableToCreateOrder') : t('menu.enterDeliveryInfoToCreateOrder')}
+            </Button>
+          ) : (
+            <CreateOrderDialog
+              disabled={!cartItems || hasUnpricedCustomItems}
+              disabledText={hasUnpricedCustomItems ? t('menu.enterCustomPriceFirst') : undefined}
+              totalAmount={cartTotals.finalTotal + deliveryFee.deliveryFee}
+              deliveryFee={deliveryFee.deliveryFee}
+            />
+          )}
         </motion.div>
-      ) : (<></>)}
+      ) : null}
     </motion.div>
   )
 }

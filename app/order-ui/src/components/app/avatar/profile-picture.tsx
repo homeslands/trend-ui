@@ -1,10 +1,14 @@
-import { Avatar, AvatarImage } from '@/components/ui/avatar'
+import type { ReactNode } from 'react'
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Pencil } from 'lucide-react'
 
 interface ProfilePictureProps {
   height: number
   width: number
-  src: string
+  /** Không có ảnh → hiện `fallback` */
+  src?: string
+  /** Hiện khi không có ảnh hoặc ảnh lỗi (vd. chữ viết tắt tên) */
+  fallback?: ReactNode
   onUpload: (file: File) => void
 }
 
@@ -12,6 +16,7 @@ export default function ProfilePicture({
   height,
   width,
   src,
+  fallback,
   onUpload,
 }: ProfilePictureProps) {
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -34,13 +39,19 @@ export default function ProfilePicture({
           height={height}
           width={width}
         />
+        {fallback !== undefined && (
+          <AvatarFallback className="bg-primary/10 font-semibold text-primary">
+            {fallback}
+          </AvatarFallback>
+        )}
       </Avatar>
 
       <label
         htmlFor="profile-picture-upload"
-        className="absolute bottom-0 p-1 rounded-full cursor-pointer right-1 bg-gradient-to-r from-yellow-500 via-orange-500 to-orange-600"
+        // nằm ở góc ngoài ảnh, nhỏ gọn — không đè chữ viết tắt
+        className="absolute -bottom-1 -right-1 grid h-6 w-6 cursor-pointer place-items-center rounded-full bg-primary text-primary-foreground ring-2 ring-background"
       >
-        <Pencil size={16} className="text-white" />
+        <Pencil size={12} />
       </label>
       <input
         id="profile-picture-upload"

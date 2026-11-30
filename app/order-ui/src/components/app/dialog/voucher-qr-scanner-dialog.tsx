@@ -128,6 +128,12 @@ interface VoucherQrScannerDialogProps {
    * một đơn hàng thật.
    */
   onScanned: (raw: string) => ScanOutcome | Promise<ScanOutcome>
+  /**
+   * Đổi chữ cho luồng khác voucher (vd quét QR trả xu). Bỏ trống = chữ voucher như cũ.
+   * `close` thay cho nhãn "Nhập mã thủ công" — luồng không có ô nhập tay thì nút đó
+   * chỉ là nút đóng.
+   */
+  labels?: { title?: string; hint?: string; source?: string; close?: string }
 }
 
 /**
@@ -142,8 +148,13 @@ export default function VoucherQrScannerDialog({
   isOpen,
   onOpenChange,
   onScanned,
+  labels,
 }: VoucherQrScannerDialogProps) {
   const { t } = useTranslation(['voucher'])
+  const titleText = labels?.title ?? t('voucher.scanQrCodeTitle')
+  const hintText = labels?.hint ?? t('voucher.scanQrCodeHint')
+  const sourceText = labels?.source ?? t('voucher.scanQrCodeSource')
+  const closeText = labels?.close ?? t('voucher.enterCodeManually')
   const [errorKey, setErrorKey] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
   // Đọc được mã rồi nhưng nơi gọi còn đang tra cứu: nếu không hiện gì, khung
@@ -487,10 +498,10 @@ export default function VoucherQrScannerDialog({
         className="fixed inset-0 left-0 top-0 z-50 h-[100dvh] w-screen max-w-none translate-x-0 translate-y-0 gap-0 overflow-hidden rounded-none border-0 bg-[#0C0A09] p-0 text-white [&>button]:hidden"
       >
         <DialogTitle className="sr-only">
-          {t('voucher.scanQrCodeTitle')}
+          {titleText}
         </DialogTitle>
         <DialogDescription className="sr-only">
-          {t('voucher.scanQrCodeHint')}
+          {hintText}
         </DialogDescription>
 
         {/*
@@ -535,7 +546,7 @@ export default function VoucherQrScannerDialog({
         */}
         <div className="flex absolute inset-x-0 top-0 gap-3 justify-between items-center bg-gradient-to-b from-black/70 to-transparent px-4 pb-10 pt-[max(1rem,env(safe-area-inset-top))]">
           <p className="text-sm font-medium text-white">
-            {t('voucher.scanQrCodeTitle')}
+            {titleText}
           </p>
           <DialogClose
             aria-label={t('voucher.close')}
@@ -550,15 +561,15 @@ export default function VoucherQrScannerDialog({
           <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/45 to-transparent px-5 pt-16 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
             <div className="mb-4 text-center">
               <p className="text-sm font-medium text-white">
-                {t('voucher.scanQrCodeHint')}
+                {hintText}
               </p>
               <span className="block mt-1 text-xs text-white/60">
-                {t('voucher.scanQrCodeSource')}
+                {sourceText}
               </span>
             </div>
             <DialogClose className="flex gap-2 justify-center items-center w-full h-11 text-sm font-medium text-white rounded-lg border border-white/25 bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
               <Keyboard className="w-4 h-4" />
-              {t('voucher.enterCodeManually')}
+              {closeText}
             </DialogClose>
           </div>
         )}
@@ -641,7 +652,7 @@ export default function VoucherQrScannerDialog({
 
               <DialogClose className="flex gap-2 justify-center items-center mb-3 w-full h-11 text-sm font-medium rounded-lg bg-primary text-primary-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
                 <Keyboard className="w-4 h-4" />
-                {t('voucher.enterCodeManually')}
+                {closeText}
               </DialogClose>
 
               <div className="p-4 rounded-lg border border-white/15 bg-white/5">
@@ -693,7 +704,7 @@ export default function VoucherQrScannerDialog({
             </button>
             <DialogClose className="flex gap-2 items-center px-5 h-9 text-xs font-medium text-white/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg">
               <Keyboard className="w-4 h-4" />
-              {t('voucher.enterCodeManually')}
+              {closeText}
             </DialogClose>
           </div>
         )}

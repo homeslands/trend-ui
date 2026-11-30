@@ -16,7 +16,12 @@ import {
 import { useOrderFlowStore } from '@/stores'
 
 
-export default function DeleteAllCartDialog() {
+interface IDeleteAllCartDialogProps {
+  /** `link`: nút chữ nhỏ (giỏ khách) thay cho nút đỏ mặc định */
+  triggerVariant?: 'button' | 'link'
+}
+
+export default function DeleteAllCartDialog({ triggerVariant = 'button' }: IDeleteAllCartDialogProps) {
   const { t } = useTranslation('menu')
   const { t: tCommon } = useTranslation('common')
   const [isOpen, setIsOpen] = useState(false)
@@ -30,12 +35,18 @@ export default function DeleteAllCartDialog() {
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
       <DialogTrigger asChild>
-        <Button variant="destructive">
-          <Trash2 size={20} />
-          <span>
+        {triggerVariant === 'link' ? (
+          <Button variant="ghost" className="px-2 h-9 text-sm font-semibold text-destructive hover:text-destructive hover:bg-destructive/10">
             {t('order.deleteAll')}
-          </span>
-        </Button>
+          </Button>
+        ) : (
+          <Button variant="destructive">
+            <Trash2 size={20} />
+            <span>
+              {t('order.deleteAll')}
+            </span>
+          </Button>
+        )}
       </DialogTrigger>
       <DialogContent className="max-w-[22rem] rounded-md sm:max-w-[32rem]">
         <DialogHeader>
